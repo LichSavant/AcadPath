@@ -1,0 +1,526 @@
+[
+  {
+    "code": "CS101",
+    "name": "Programming Fundamentals",
+    "units": 4,
+    "year": 1,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "MA101",
+    "name": "Discrete Mathematics",
+    "units": 3,
+    "year": 1,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "GE101",
+    "name": "Communication",
+    "units": 3,
+    "year": 1,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "LAB101",
+    "name": "Computing Laboratory",
+    "units": 1,
+    "year": 1,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [
+      "CS101"
+    ],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "EL101",
+    "name": "Ethics",
+    "units": 3,
+    "year": 1,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "CS201",
+    "name": "Object-Oriented Programming",
+    "units": 4,
+    "year": 1,
+    "semester": 2,
+    "prerequisites": [
+      "CS101"
+    ],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "MA201",
+    "name": "Linear Algebra",
+    "units": 3,
+    "year": 1,
+    "semester": 2,
+    "prerequisites": [
+      "MA101"
+    ],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "GE201",
+    "name": "Technical Writing",
+    "units": 3,
+    "year": 1,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "LAB201",
+    "name": "Systems Laboratory",
+    "units": 1,
+    "year": 1,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [
+      "CS201"
+    ],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "EL201",
+    "name": "Society and Technology",
+    "units": 3,
+    "year": 1,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "CS301",
+    "name": "Data Structures",
+    "units": 4,
+    "year": 2,
+    "semester": 1,
+    "prerequisites": [
+      "CS201"
+    ],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "MA301",
+    "name": "Probability",
+    "units": 3,
+    "year": 2,
+    "semester": 1,
+    "prerequisites": [
+      "MA201"
+    ],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "GE301",
+    "name": "Human Computer Interaction",
+    "units": 3,
+    "year": 2,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "LAB301",
+    "name": "Networks Laboratory",
+    "units": 1,
+    "year": 2,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [
+      "CS301"
+    ],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "EL301",
+    "name": "Design Studio",
+    "units": 3,
+    "year": 2,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "CS401",
+    "name": "Algorithm Design",
+    "units": 4,
+    "year": 2,
+    "semester": 2,
+    "prerequisites": [
+      "CS301"
+    ],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "MA401",
+    "name": "Applied Statistics",
+    "units": 3,
+    "year": 2,
+    "semester": 2,
+    "prerequisites": [
+      "MA301"
+    ],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "GE401",
+    "name": "User Research",
+    "units": 3,
+    "year": 2,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "LAB401",
+    "name": "Database Laboratory",
+    "units": 1,
+    "year": 2,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [
+      "CS401"
+    ],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "EL401",
+    "name": "Software Design",
+    "units": 3,
+    "year": 2,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "CS501",
+    "name": "Operating Systems",
+    "units": 4,
+    "year": 3,
+    "semester": 1,
+    "prerequisites": [
+      "CS401"
+    ],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "MA501",
+    "name": "Numerical Methods",
+    "units": 3,
+    "year": 3,
+    "semester": 1,
+    "prerequisites": [
+      "MA401"
+    ],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "GE501",
+    "name": "Research Methods",
+    "units": 3,
+    "year": 3,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "LAB501",
+    "name": "Security Laboratory",
+    "units": 1,
+    "year": 3,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [
+      "CS501"
+    ],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "EL501",
+    "name": "Professional Elective 1",
+    "units": 3,
+    "year": 3,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "CS601",
+    "name": "Distributed Systems",
+    "units": 4,
+    "year": 3,
+    "semester": 2,
+    "prerequisites": [
+      "CS501"
+    ],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "MA601",
+    "name": "Optimization",
+    "units": 3,
+    "year": 3,
+    "semester": 2,
+    "prerequisites": [
+      "MA501"
+    ],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "GE601",
+    "name": "Project Management",
+    "units": 3,
+    "year": 3,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "LAB601",
+    "name": "Cloud Laboratory",
+    "units": 1,
+    "year": 3,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [
+      "CS601"
+    ],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "EL601",
+    "name": "Professional Elective 2",
+    "units": 3,
+    "year": 3,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "CS701",
+    "name": "Capstone Design",
+    "units": 4,
+    "year": 4,
+    "semester": 1,
+    "prerequisites": [
+      "CS601"
+    ],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "MA701",
+    "name": "Data Analytics",
+    "units": 3,
+    "year": 4,
+    "semester": 1,
+    "prerequisites": [
+      "MA601"
+    ],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "GE701",
+    "name": "Professional Practice",
+    "units": 3,
+    "year": 4,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "LAB701",
+    "name": "Integration Laboratory",
+    "units": 1,
+    "year": 4,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [
+      "CS701"
+    ],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "EL701",
+    "name": "Professional Elective 3",
+    "units": 3,
+    "year": 4,
+    "semester": 1,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      1
+    ]
+  },
+  {
+    "code": "CS801",
+    "name": "Capstone Implementation",
+    "units": 4,
+    "year": 4,
+    "semester": 2,
+    "prerequisites": [
+      "CS701"
+    ],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "MA801",
+    "name": "Applied Modeling",
+    "units": 3,
+    "year": 4,
+    "semester": 2,
+    "prerequisites": [
+      "MA701"
+    ],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "GE801",
+    "name": "Industry Internship",
+    "units": 3,
+    "year": 4,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "LAB801",
+    "name": "Validation Laboratory",
+    "units": 1,
+    "year": 4,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [
+      "CS801"
+    ],
+    "offered": [
+      2
+    ]
+  },
+  {
+    "code": "EL801",
+    "name": "Professional Elective 4",
+    "units": 3,
+    "year": 4,
+    "semester": 2,
+    "prerequisites": [],
+    "corequisites": [],
+    "offered": [
+      2
+    ]
+  }
+]

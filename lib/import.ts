@@ -41,7 +41,7 @@ function number(
 }
 function code(value: unknown) {
   const s = string(value, 'Subject code', 30).toUpperCase();
-  if (!/^[A-Z0-9][A-Z0-9 _.-]*$/.test(s))
+  if (!/^[A-Z0-9][A-Z0-9 _:.-]*$/.test(s))
     throw new Error(`Invalid subject code: ${s}`);
   return s;
 }

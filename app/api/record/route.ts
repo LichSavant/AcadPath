@@ -36,6 +36,11 @@ export async function DELETE(request: Request) {
   const user = await getChatGPTUser();
   if (!user)
     return json({ error: 'Sign in to reset your academic record.' }, 401);
+  if (process.env.NODE_ENV === 'production')
+    return json(
+      { error: 'Reset is available in local development only.' },
+      403,
+    );
   const origin = request.headers.get('origin');
   if (
     (origin && origin !== new URL(request.url).origin) ||
@@ -63,7 +68,10 @@ export async function PUT(request: Request) {
   if (!request.headers.get('content-type')?.startsWith('application/json'))
     return json({ error: 'Use application/json.' }, 415);
   const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin)
+  if (
+    (origin && origin !== new URL(request.url).origin) ||
+    request.headers.get('sec-fetch-site') === 'cross-site'
+  )
     return json({ error: 'Cross-origin writes are not allowed.' }, 403);
   let data, revision: number;
   try {
@@ -110,18 +118,21 @@ export async function PUT(request: Request) {
         },
         400,
       );
-    const result = await getBinding()
-      .prepare(
-        `INSERT INTO student_records (user_id, display_name, document, revision, updated_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT(user_id) DO UPDATE SET document = excluded.document, display_name = excluded.display_name, revision = student_records.revision + 1, updated_at = excluded.updated_at WHERE student_records.revision = ? RETURNING revision`,
-      )
-      .bind(
-        user.userId,
-        user.displayName,
-        JSON.stringify(data),
-        new Date().toISOString(),
-        revision,
-      )
-      .first<{ revision: number }>();
+    const document = JSON.stringify(data);
+    const updated = new Date().toISOString();
+    const statement =
+      revision === 0
+        ? getBinding()
+            .prepare(
+              'INSERT INTO student_records (user_id, display_name, document, revision, updated_at) VALUES (?, ?, ?, 1, ?) ON CONFLICT(user_id) DO NOTHING RETURNING revision',
+            )
+            .bind(user.userId, user.displayName, document, updated)
+        : getBinding()
+            .prepare(
+              'UPDATE student_records SET display_name = ?, document = ?, revision = revision + 1, updated_at = ? WHERE user_id = ? AND revision = ? RETURNING revision',
+            )
+            .bind(user.displayName, document, updated, user.userId, revision);
+    const result = await statement.first<{ revision: number }>();
     if (!result)
       return json(
         {

@@ -1,0 +1,315 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 4 /Kids [4 0 R 6 0 R 8 0 R 10 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 2526 >>
+stream
+BT /F1 10 Tf 28 760 Td (Synthetic curriculum for testing) Tj ET
+BT /F1 10 Tf 28 730 Td (Year 1) Tj ET
+BT /F1 10 Tf 28 690 Td (Semester 1) Tj ET
+BT /F1 10 Tf 28 666 Td (Course Code) Tj ET
+BT /F1 10 Tf 100 666 Td (Course Title) Tj ET
+BT /F1 10 Tf 293 666 Td (Credits) Tj ET
+BT /F1 10 Tf 350 666 Td (Prerequisite) Tj ET
+BT /F1 10 Tf 430 666 Td (Corequisite) Tj ET
+BT /F1 10 Tf 520 666 Td (Offered) Tj ET
+BT /F1 10 Tf 28 642 Td (CS101) Tj ET
+BT /F1 10 Tf 100 642 Td (Programming Fundamentals) Tj ET
+BT /F1 10 Tf 293 642 Td (4) Tj ET
+BT /F1 10 Tf 520 642 Td (1) Tj ET
+BT /F1 10 Tf 28 618 Td (MA101) Tj ET
+BT /F1 10 Tf 100 618 Td (Discrete Mathematics) Tj ET
+BT /F1 10 Tf 293 618 Td (3) Tj ET
+BT /F1 10 Tf 520 618 Td (1) Tj ET
+BT /F1 10 Tf 28 594 Td (GE101) Tj ET
+BT /F1 10 Tf 100 594 Td (Communication) Tj ET
+BT /F1 10 Tf 293 594 Td (3) Tj ET
+BT /F1 10 Tf 520 594 Td (1) Tj ET
+BT /F1 10 Tf 28 570 Td (LAB101) Tj ET
+BT /F1 10 Tf 100 570 Td (Computing Laboratory) Tj ET
+BT /F1 10 Tf 293 570 Td (1) Tj ET
+BT /F1 10 Tf 430 570 Td (CS101) Tj ET
+BT /F1 10 Tf 520 570 Td (1) Tj ET
+BT /F1 10 Tf 28 546 Td (EL101) Tj ET
+BT /F1 10 Tf 100 546 Td (Ethics) Tj ET
+BT /F1 10 Tf 293 546 Td (3) Tj ET
+BT /F1 10 Tf 520 546 Td (1) Tj ET
+BT /F1 10 Tf 28 508 Td (Semester Total Units: 14) Tj ET
+BT /F1 10 Tf 28 390 Td (Semester 2) Tj ET
+BT /F1 10 Tf 28 366 Td (Course Code) Tj ET
+BT /F1 10 Tf 100 366 Td (Course Title) Tj ET
+BT /F1 10 Tf 293 366 Td (Credits) Tj ET
+BT /F1 10 Tf 350 366 Td (Prerequisite) Tj ET
+BT /F1 10 Tf 430 366 Td (Corequisite) Tj ET
+BT /F1 10 Tf 520 366 Td (Offered) Tj ET
+BT /F1 10 Tf 28 342 Td (CS201) Tj ET
+BT /F1 10 Tf 100 342 Td (Object-Oriented Programming) Tj ET
+BT /F1 10 Tf 293 342 Td (4) Tj ET
+BT /F1 10 Tf 350 342 Td (CS101) Tj ET
+BT /F1 10 Tf 520 342 Td (2) Tj ET
+BT /F1 10 Tf 28 318 Td (MA201) Tj ET
+BT /F1 10 Tf 100 318 Td (Linear Algebra) Tj ET
+BT /F1 10 Tf 293 318 Td (3) Tj ET
+BT /F1 10 Tf 350 318 Td (MA101) Tj ET
+BT /F1 10 Tf 520 318 Td (2) Tj ET
+BT /F1 10 Tf 28 294 Td (GE201) Tj ET
+BT /F1 10 Tf 100 294 Td (Technical Writing) Tj ET
+BT /F1 10 Tf 293 294 Td (3) Tj ET
+BT /F1 10 Tf 520 294 Td (2) Tj ET
+BT /F1 10 Tf 28 270 Td (LAB201) Tj ET
+BT /F1 10 Tf 100 270 Td (Systems Laboratory) Tj ET
+BT /F1 10 Tf 293 270 Td (1) Tj ET
+BT /F1 10 Tf 430 270 Td (CS201) Tj ET
+BT /F1 10 Tf 520 270 Td (2) Tj ET
+BT /F1 10 Tf 28 246 Td (EL201) Tj ET
+BT /F1 10 Tf 100 246 Td (Society and Technology) Tj ET
+BT /F1 10 Tf 293 246 Td (3) Tj ET
+BT /F1 10 Tf 520 246 Td (2) Tj ET
+BT /F1 10 Tf 28 208 Td (Semester Total Units: 14) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 2586 >>
+stream
+BT /F1 10 Tf 28 760 Td (Synthetic curriculum for testing) Tj ET
+BT /F1 10 Tf 28 730 Td (Year 2) Tj ET
+BT /F1 10 Tf 28 690 Td (Semester 1) Tj ET
+BT /F1 10 Tf 28 666 Td (Course Code) Tj ET
+BT /F1 10 Tf 100 666 Td (Course Title) Tj ET
+BT /F1 10 Tf 293 666 Td (Credits) Tj ET
+BT /F1 10 Tf 350 666 Td (Prerequisite) Tj ET
+BT /F1 10 Tf 430 666 Td (Corequisite) Tj ET
+BT /F1 10 Tf 520 666 Td (Offered) Tj ET
+BT /F1 10 Tf 28 642 Td (CS301) Tj ET
+BT /F1 10 Tf 100 642 Td (Data Structures) Tj ET
+BT /F1 10 Tf 293 642 Td (4) Tj ET
+BT /F1 10 Tf 350 642 Td (CS201) Tj ET
+BT /F1 10 Tf 520 642 Td (1) Tj ET
+BT /F1 10 Tf 28 618 Td (MA301) Tj ET
+BT /F1 10 Tf 100 618 Td (Probability) Tj ET
+BT /F1 10 Tf 293 618 Td (3) Tj ET
+BT /F1 10 Tf 350 618 Td (MA201) Tj ET
+BT /F1 10 Tf 520 618 Td (1) Tj ET
+BT /F1 10 Tf 28 594 Td (GE301) Tj ET
+BT /F1 10 Tf 100 594 Td (Human Computer Interaction) Tj ET
+BT /F1 10 Tf 293 594 Td (3) Tj ET
+BT /F1 10 Tf 520 594 Td (1) Tj ET
+BT /F1 10 Tf 28 570 Td (LAB301) Tj ET
+BT /F1 10 Tf 100 570 Td (Networks Laboratory) Tj ET
+BT /F1 10 Tf 293 570 Td (1) Tj ET
+BT /F1 10 Tf 430 570 Td (CS301) Tj ET
+BT /F1 10 Tf 520 570 Td (1) Tj ET
+BT /F1 10 Tf 28 546 Td (EL301) Tj ET
+BT /F1 10 Tf 100 546 Td (Design Studio) Tj ET
+BT /F1 10 Tf 293 546 Td (3) Tj ET
+BT /F1 10 Tf 520 546 Td (1) Tj ET
+BT /F1 10 Tf 28 508 Td (Semester Total Units: 14) Tj ET
+BT /F1 10 Tf 28 390 Td (Semester 2) Tj ET
+BT /F1 10 Tf 28 366 Td (Course Code) Tj ET
+BT /F1 10 Tf 100 366 Td (Course Title) Tj ET
+BT /F1 10 Tf 293 366 Td (Credits) Tj ET
+BT /F1 10 Tf 350 366 Td (Prerequisite) Tj ET
+BT /F1 10 Tf 430 366 Td (Corequisite) Tj ET
+BT /F1 10 Tf 520 366 Td (Offered) Tj ET
+BT /F1 10 Tf 28 342 Td (CS401) Tj ET
+BT /F1 10 Tf 100 342 Td (Algorithm Design) Tj ET
+BT /F1 10 Tf 293 342 Td (4) Tj ET
+BT /F1 10 Tf 350 342 Td (CS301) Tj ET
+BT /F1 10 Tf 520 342 Td (2) Tj ET
+BT /F1 10 Tf 28 318 Td (MA401) Tj ET
+BT /F1 10 Tf 100 318 Td (Applied Statistics) Tj ET
+BT /F1 10 Tf 293 318 Td (3) Tj ET
+BT /F1 10 Tf 350 318 Td (MA301) Tj ET
+BT /F1 10 Tf 520 318 Td (2) Tj ET
+BT /F1 10 Tf 28 294 Td (GE401) Tj ET
+BT /F1 10 Tf 100 294 Td (User Research) Tj ET
+BT /F1 10 Tf 293 294 Td (3) Tj ET
+BT /F1 10 Tf 520 294 Td (2) Tj ET
+BT /F1 10 Tf 28 270 Td (LAB401) Tj ET
+BT /F1 10 Tf 100 270 Td (Database Laboratory) Tj ET
+BT /F1 10 Tf 293 270 Td (1) Tj ET
+BT /F1 10 Tf 430 270 Td (CS401) Tj ET
+BT /F1 10 Tf 520 270 Td (2) Tj ET
+BT /F1 10 Tf 28 246 Td (EL401) Tj ET
+BT /F1 10 Tf 100 246 Td (Software Design) Tj ET
+BT /F1 10 Tf 293 246 Td (3) Tj ET
+BT /F1 10 Tf 520 246 Td (2) Tj ET
+BT /F1 10 Tf 28 208 Td (Semester Total Units: 14) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 2601 >>
+stream
+BT /F1 10 Tf 28 760 Td (Synthetic curriculum for testing) Tj ET
+BT /F1 10 Tf 28 730 Td (Year 3) Tj ET
+BT /F1 10 Tf 28 690 Td (Semester 1) Tj ET
+BT /F1 10 Tf 28 666 Td (Course Code) Tj ET
+BT /F1 10 Tf 100 666 Td (Course Title) Tj ET
+BT /F1 10 Tf 293 666 Td (Credits) Tj ET
+BT /F1 10 Tf 350 666 Td (Prerequisite) Tj ET
+BT /F1 10 Tf 430 666 Td (Corequisite) Tj ET
+BT /F1 10 Tf 520 666 Td (Offered) Tj ET
+BT /F1 10 Tf 28 642 Td (CS501) Tj ET
+BT /F1 10 Tf 100 642 Td (Operating Systems) Tj ET
+BT /F1 10 Tf 293 642 Td (4) Tj ET
+BT /F1 10 Tf 350 642 Td (CS401) Tj ET
+BT /F1 10 Tf 520 642 Td (1) Tj ET
+BT /F1 10 Tf 28 618 Td (MA501) Tj ET
+BT /F1 10 Tf 100 618 Td (Numerical Methods) Tj ET
+BT /F1 10 Tf 293 618 Td (3) Tj ET
+BT /F1 10 Tf 350 618 Td (MA401) Tj ET
+BT /F1 10 Tf 520 618 Td (1) Tj ET
+BT /F1 10 Tf 28 594 Td (GE501) Tj ET
+BT /F1 10 Tf 100 594 Td (Research Methods) Tj ET
+BT /F1 10 Tf 293 594 Td (3) Tj ET
+BT /F1 10 Tf 520 594 Td (1) Tj ET
+BT /F1 10 Tf 28 570 Td (LAB501) Tj ET
+BT /F1 10 Tf 100 570 Td (Security Laboratory) Tj ET
+BT /F1 10 Tf 293 570 Td (1) Tj ET
+BT /F1 10 Tf 430 570 Td (CS501) Tj ET
+BT /F1 10 Tf 520 570 Td (1) Tj ET
+BT /F1 10 Tf 28 546 Td (EL501) Tj ET
+BT /F1 10 Tf 100 546 Td (Professional Elective 1) Tj ET
+BT /F1 10 Tf 293 546 Td (3) Tj ET
+BT /F1 10 Tf 520 546 Td (1) Tj ET
+BT /F1 10 Tf 28 508 Td (Semester Total Units: 14) Tj ET
+BT /F1 10 Tf 28 390 Td (Semester 2) Tj ET
+BT /F1 10 Tf 28 366 Td (Course Code) Tj ET
+BT /F1 10 Tf 100 366 Td (Course Title) Tj ET
+BT /F1 10 Tf 293 366 Td (Credits) Tj ET
+BT /F1 10 Tf 350 366 Td (Prerequisite) Tj ET
+BT /F1 10 Tf 430 366 Td (Corequisite) Tj ET
+BT /F1 10 Tf 520 366 Td (Offered) Tj ET
+BT /F1 10 Tf 28 342 Td (CS601) Tj ET
+BT /F1 10 Tf 100 342 Td (Distributed Systems) Tj ET
+BT /F1 10 Tf 293 342 Td (4) Tj ET
+BT /F1 10 Tf 350 342 Td (CS501) Tj ET
+BT /F1 10 Tf 520 342 Td (2) Tj ET
+BT /F1 10 Tf 28 318 Td (MA601) Tj ET
+BT /F1 10 Tf 100 318 Td (Optimization) Tj ET
+BT /F1 10 Tf 293 318 Td (3) Tj ET
+BT /F1 10 Tf 350 318 Td (MA501) Tj ET
+BT /F1 10 Tf 520 318 Td (2) Tj ET
+BT /F1 10 Tf 28 294 Td (GE601) Tj ET
+BT /F1 10 Tf 100 294 Td (Project Management) Tj ET
+BT /F1 10 Tf 293 294 Td (3) Tj ET
+BT /F1 10 Tf 520 294 Td (2) Tj ET
+BT /F1 10 Tf 28 270 Td (LAB601) Tj ET
+BT /F1 10 Tf 100 270 Td (Cloud Laboratory) Tj ET
+BT /F1 10 Tf 293 270 Td (1) Tj ET
+BT /F1 10 Tf 430 270 Td (CS601) Tj ET
+BT /F1 10 Tf 520 270 Td (2) Tj ET
+BT /F1 10 Tf 28 246 Td (EL601) Tj ET
+BT /F1 10 Tf 100 246 Td (Professional Elective 2) Tj ET
+BT /F1 10 Tf 293 246 Td (3) Tj ET
+BT /F1 10 Tf 520 246 Td (2) Tj ET
+BT /F1 10 Tf 28 208 Td (Semester Total Units: 14) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 2618 >>
+stream
+BT /F1 10 Tf 28 760 Td (Synthetic curriculum for testing) Tj ET
+BT /F1 10 Tf 28 730 Td (Year 4) Tj ET
+BT /F1 10 Tf 28 690 Td (Semester 1) Tj ET
+BT /F1 10 Tf 28 666 Td (Course Code) Tj ET
+BT /F1 10 Tf 100 666 Td (Course Title) Tj ET
+BT /F1 10 Tf 293 666 Td (Credits) Tj ET
+BT /F1 10 Tf 350 666 Td (Prerequisite) Tj ET
+BT /F1 10 Tf 430 666 Td (Corequisite) Tj ET
+BT /F1 10 Tf 520 666 Td (Offered) Tj ET
+BT /F1 10 Tf 28 642 Td (CS701) Tj ET
+BT /F1 10 Tf 100 642 Td (Capstone Design) Tj ET
+BT /F1 10 Tf 293 642 Td (4) Tj ET
+BT /F1 10 Tf 350 642 Td (CS601) Tj ET
+BT /F1 10 Tf 520 642 Td (1) Tj ET
+BT /F1 10 Tf 28 618 Td (MA701) Tj ET
+BT /F1 10 Tf 100 618 Td (Data Analytics) Tj ET
+BT /F1 10 Tf 293 618 Td (3) Tj ET
+BT /F1 10 Tf 350 618 Td (MA601) Tj ET
+BT /F1 10 Tf 520 618 Td (1) Tj ET
+BT /F1 10 Tf 28 594 Td (GE701) Tj ET
+BT /F1 10 Tf 100 594 Td (Professional Practice) Tj ET
+BT /F1 10 Tf 293 594 Td (3) Tj ET
+BT /F1 10 Tf 520 594 Td (1) Tj ET
+BT /F1 10 Tf 28 570 Td (LAB701) Tj ET
+BT /F1 10 Tf 100 570 Td (Integration Laboratory) Tj ET
+BT /F1 10 Tf 293 570 Td (1) Tj ET
+BT /F1 10 Tf 430 570 Td (CS701) Tj ET
+BT /F1 10 Tf 520 570 Td (1) Tj ET
+BT /F1 10 Tf 28 546 Td (EL701) Tj ET
+BT /F1 10 Tf 100 546 Td (Professional Elective 3) Tj ET
+BT /F1 10 Tf 293 546 Td (3) Tj ET
+BT /F1 10 Tf 520 546 Td (1) Tj ET
+BT /F1 10 Tf 28 508 Td (Semester Total Units: 14) Tj ET
+BT /F1 10 Tf 28 390 Td (Semester 2) Tj ET
+BT /F1 10 Tf 28 366 Td (Course Code) Tj ET
+BT /F1 10 Tf 100 366 Td (Course Title) Tj ET
+BT /F1 10 Tf 293 366 Td (Credits) Tj ET
+BT /F1 10 Tf 350 366 Td (Prerequisite) Tj ET
+BT /F1 10 Tf 430 366 Td (Corequisite) Tj ET
+BT /F1 10 Tf 520 366 Td (Offered) Tj ET
+BT /F1 10 Tf 28 342 Td (CS801) Tj ET
+BT /F1 10 Tf 100 342 Td (Capstone Implementation) Tj ET
+BT /F1 10 Tf 293 342 Td (4) Tj ET
+BT /F1 10 Tf 350 342 Td (CS701) Tj ET
+BT /F1 10 Tf 520 342 Td (2) Tj ET
+BT /F1 10 Tf 28 318 Td (MA801) Tj ET
+BT /F1 10 Tf 100 318 Td (Applied Modeling) Tj ET
+BT /F1 10 Tf 293 318 Td (3) Tj ET
+BT /F1 10 Tf 350 318 Td (MA701) Tj ET
+BT /F1 10 Tf 520 318 Td (2) Tj ET
+BT /F1 10 Tf 28 294 Td (GE801) Tj ET
+BT /F1 10 Tf 100 294 Td (Industry Internship) Tj ET
+BT /F1 10 Tf 293 294 Td (3) Tj ET
+BT /F1 10 Tf 520 294 Td (2) Tj ET
+BT /F1 10 Tf 28 270 Td (LAB801) Tj ET
+BT /F1 10 Tf 100 270 Td (Validation Laboratory) Tj ET
+BT /F1 10 Tf 293 270 Td (1) Tj ET
+BT /F1 10 Tf 430 270 Td (CS801) Tj ET
+BT /F1 10 Tf 520 270 Td (2) Tj ET
+BT /F1 10 Tf 28 246 Td (EL801) Tj ET
+BT /F1 10 Tf 100 246 Td (Professional Elective 4) Tj ET
+BT /F1 10 Tf 293 246 Td (3) Tj ET
+BT /F1 10 Tf 520 246 Td (2) Tj ET
+BT /F1 10 Tf 28 208 Td (Semester Total Units: 14) Tj ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000330 00000 n 
+0000002908 00000 n 
+0000003034 00000 n 
+0000005672 00000 n 
+0000005798 00000 n 
+0000008451 00000 n 
+0000008579 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+11250
+%%EOF

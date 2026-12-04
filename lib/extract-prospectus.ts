@@ -1,5 +1,6 @@
 import {
   layoutText,
+  totalDiscrepancies,
   parseProspectusText,
   validateProspectusFile,
   type TextToken,
@@ -29,36 +30,48 @@ export async function extractProspectus(
     void loadingTask?.destroy().catch(() => {});
   };
   signal.addEventListener('abort', cancel, { once: true });
+  let activePage = 1;
   async function recognize(
     image: File | HTMLCanvasElement,
     page: number,
     pages: number,
   ) {
     check();
+    activePage = page;
     if (!worker) {
       const { createWorker, OEM } = await import('tesseract.js');
       check();
-      report('Loading text recognition', 0);
+      report(
+        'Loading text recognition',
+        Math.round(((page - 1) / pages) * 100),
+      );
       worker = await createWorker('eng', OEM.LSTM_ONLY, {
         workerPath: '/extraction/worker.min.js',
         corePath: '/extraction',
         langPath: '/extraction',
         workerBlobURL: false,
         logger: (m) => {
-          if (!signal.aborted)
+          if (!signal.aborted && m.status === 'recognizing text')
             report(
-              `Reading page ${page} of ${pages}`,
-              Math.round(((page - 1 + m.progress) / pages) * 100),
+              `Reading page ${activePage} of ${pages}`,
+              Math.round(((activePage - 1 + m.progress) / pages) * 100),
             );
         },
       });
       check();
       await worker.setParameters({ preserve_interword_spaces: '1' });
     }
-    const { data } = await worker.recognize(
-      image,
-      {},
-      { text: true, tsv: true },
+    // Terminating Tesseract stops computation but leaves its recognition promise pending.
+    let rejectCancelled!: (reason: Error) => void;
+    const cancelled = new Promise<never>((_, reject) => {
+      rejectCancelled = reject;
+    });
+    const rejectOnAbort = () =>
+      rejectCancelled(new DOMException('Cancelled', 'AbortError'));
+    signal.addEventListener('abort', rejectOnAbort, { once: true });
+    const recognition = worker.recognize(image, {}, { text: true, tsv: true });
+    const { data } = await Promise.race([recognition, cancelled]).finally(() =>
+      signal.removeEventListener('abort', rejectOnAbort),
     );
     check();
     const tokens: TextToken[] = (data.tsv ?? '')
@@ -149,9 +162,13 @@ export async function extractProspectus(
       );
       let text = layoutText(tokens);
       // A short/incomplete text layer must not hide a scanned table.
+      const native = parseProspectusText(text, file.name, 'pdf-text');
+      const nativeRows = native.rows;
       if (
         text.replace(/\s/g, '').length < 60 ||
-        !parseProspectusText(text, file.name, 'pdf-text').rows.length
+        !nativeRows.length ||
+        totalDiscrepancies(native).length > 0 ||
+        nativeRows.some((row) => !row.units || !row.name)
       ) {
         const raw = page.getViewport({ scale: 1 });
         const scale = Math.min(
@@ -166,8 +183,32 @@ export async function extractProspectus(
         if (!context) throw new Error('This browser cannot read scanned PDFs.');
         await page.render({ canvas, canvasContext: context, viewport }).promise;
         check();
-        text = await recognize(canvas, i, pdf.numPages);
-        ocrPages++;
+        const recognized = await recognize(canvas, i, pdf.numPages);
+        const recovered = parseProspectusText(
+          recognized,
+          file.name,
+          'ocr',
+        ).rows;
+        if (
+          (!nativeRows.length && (recovered.length > 0 || !text.trim())) ||
+          (nativeRows.every((row) =>
+            recovered.some(
+              (candidate) =>
+                candidate.code === row.code &&
+                (!row.year || row.year === candidate.year) &&
+                (!row.semester || row.semester === candidate.semester) &&
+                (!row.units || row.units === candidate.units) &&
+                (!row.name || row.name === candidate.name) &&
+                row.prerequisites === candidate.prerequisites &&
+                row.corequisites === candidate.corequisites,
+            ),
+          ) &&
+            recovered.filter((row) => row.units && row.name).length >
+              nativeRows.filter((row) => row.units && row.name).length)
+        ) {
+          text = recognized;
+          ocrPages++;
+        }
         canvas.width = 0;
         canvas.height = 0;
       }
@@ -177,7 +218,7 @@ export async function extractProspectus(
     const method =
       ocrPages === 0 ? 'pdf-text' : ocrPages === pdf.numPages ? 'ocr' : 'mixed';
     report('Ready to review', 100);
-    return parseProspectusText(pages.join('\n'), file.name, method);
+    return parseProspectusText(pages.join('\n\f\n'), file.name, method);
   } catch (error) {
     if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
     const message =

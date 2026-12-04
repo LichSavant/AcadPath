@@ -4,6 +4,7 @@ import {
   parseProspectusText,
   confirmProspectus,
   layoutText,
+  reviewIssues,
   validateProspectusFile,
 } from '../lib/prospectus.ts';
 import { validateRecord } from '../lib/import.ts';
@@ -126,4 +127,244 @@ void test('confirmed curriculum persists as incomplete until every status is rev
   );
   const { setupComplete: _setupComplete, ...legacy } = complete;
   assert.equal(isSetupComplete(validateRecord(legacy)), true);
+});
+
+void test('explicit total credits take priority and blank requirements retain their columns', () => {
+  const d = parseProspectusText(
+    'First Year First Semester\nCode\tTitle\tTotal Units\tLab Units\tPrerequisite\tCorequisite\nREL-ED\tFaith 2\t3\t1\t\tTEST 101',
+    'table.pdf',
+    'pdf-text',
+  );
+  assert.deepEqual(
+    d.rows.map((r) => [
+      r.code,
+      r.name,
+      r.units,
+      r.prerequisites,
+      r.corequisites,
+    ]),
+    [['REL-ED', 'Faith 2', '3', '', 'TEST 101']],
+  );
+});
+void test('aligned parallel tables retain separate semesters and wrapped descriptions', () => {
+  const tokens = [
+    ['First Year', 0, 0],
+    ['First Semester', 0, 20],
+    ['Second Semester', 350, 20],
+    ['Code', 0, 40],
+    ['Title', 100, 40],
+    ['Units', 240, 40],
+    ['Code', 350, 40],
+    ['Title', 450, 40],
+    ['Units', 590, 40],
+    ['CS 101', 0, 60],
+    ['Design', 100, 60],
+    ['3', 240, 60],
+    ['CS 102', 350, 60],
+    ['Design 2', 450, 60],
+    ['4', 590, 60],
+    ['Principles', 100, 80],
+  ] as const;
+  const text = layoutText(
+    tokens.map(([text, x, y]) => ({ text, x, y, height: 10, width: 40 })),
+  );
+  const curriculum = confirmProspectus(
+    parseProspectusText(text, 'parallel.pdf', 'pdf-text'),
+  );
+  assert.deepEqual(
+    curriculum.subjects.map((s) => [
+      s.code,
+      s.name,
+      s.year,
+      s.semester,
+      s.units,
+    ]),
+    [
+      ['CS 101', 'Design Principles', 1, 1, 3],
+      ['CS 102', 'Design 2', 1, 2, 4],
+    ],
+  );
+});
+void test('explicit semester totals expose missing course credit', () => {
+  const d = parseProspectusText(
+    source + '\nSemester Total Units: 5',
+    'test.pdf',
+    'pdf-text',
+  );
+  assert.throws(() => confirmProspectus(d), /printed total of 5/);
+  d.rows[2].units = '5';
+  assert.equal(confirmProspectus(d).subjects[2].units, 5);
+});
+void test('alternative and standing requirements remain visible and block confirmation', () => {
+  for (const rule of ['TEST 101 or TEST 102', 'Third year standing']) {
+    const d = parseProspectusText(
+      source.replace('TEST 101 and TEST 102', rule),
+      'test.pdf',
+      'pdf-text',
+    );
+    assert.equal(d.rows[2].prerequisites, rule);
+    assert.throws(() => confirmProspectus(d));
+  }
+});
+void test('page evidence, explicit offerings and program metadata survive confirmation', () => {
+  const d = parseProspectusText(
+    'Program: Example Studies\nCurriculum year: 2024\nFirst Year First Semester\nCode\tTitle\tUnits\tOffered\nTEST 101\tFoundation\t3\t1 and 2\n\f\nSecond Semester\nCode\tTitle\tUnits\tOffered\nTEST 102\tProject\t4\t2',
+    'metadata.pdf',
+    'pdf-text',
+  );
+  const c = confirmProspectus(d);
+  assert.deepEqual(
+    d.rows.map((r) => r.page),
+    [1, 2],
+  );
+  assert.equal(c.program, 'Example Studies');
+  assert.equal(c.curriculumYear, 2024);
+  assert.deepEqual(
+    c.subjects.map((s) => s.offered),
+    [[1, 2], [2]],
+  );
+});
+void test('four-year PDF preserves all fields and supports an irregular student forecast', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const { summary, forecast, planWarnings, simulate, descendants } =
+    await import('../lib/academic.ts');
+  const fixture = (suffix: string) =>
+    new URL('./fixtures/synthetic-four-year' + suffix, import.meta.url);
+  const expected = JSON.parse(
+    await readFile(fixture('.expected.json'), 'utf8'),
+  );
+  const task = getDocument({
+    data: new Uint8Array(await readFile(fixture('.pdf'))),
+    useSystemFonts: true,
+  });
+  try {
+    const pdf = await task.promise;
+    const pages = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const content = await (await pdf.getPage(n)).getTextContent();
+      pages.push(
+        layoutText(
+          content.items.flatMap((t) =>
+            'str' in t
+              ? [
+                  {
+                    text: t.str,
+                    x: t.transform[4],
+                    y: -t.transform[5],
+                    width: t.width,
+                    height: t.height,
+                  },
+                ]
+              : [],
+          ),
+        ),
+      );
+    }
+    const curriculum = confirmProspectus(
+      parseProspectusText(
+        pages.join('\n\f\n'),
+        'synthetic-four-year.pdf',
+        'pdf-text',
+      ),
+    );
+    assert.deepEqual(curriculum.subjects, expected);
+    const record = validateRecord({
+      curriculum,
+      statuses: { CS101: 'failed', MA101: 'completed' },
+      plan: [],
+      settings: {
+        startYear: 2026,
+        startSemester: 2,
+        maxUnits: 14,
+        assumeCurrentPass: false,
+      },
+    });
+    assert.equal(summary(record).completedUnits, 3);
+    assert.equal(summary(record).remainingUnits, 109);
+    assert.ok(descendants(curriculum.subjects, 'CS101').includes('CS801'));
+    const result = forecast(record);
+    assert.deepEqual(result.unresolved, []);
+    assert.deepEqual(planWarnings(record, result.plan), []);
+    assert.ok(result.plan.find((t) => t.codes.includes('CS101'))!.term >= 1);
+    const before = structuredClone(record);
+    simulate(record, { code: 'CS101', action: 'delay', term: 3 });
+    assert.deepEqual(record, before);
+  } finally {
+    await task.destroy();
+  }
+});
+
+void test('centered grade-sheet columns retain wrapped titles, elective codes and semester totals', () => {
+  const token = (text: string, x: number, y: number, width = 12) => ({
+    text,
+    x,
+    y,
+    width,
+    height: 8,
+  });
+  const tokens = [token('First Year', 135, 20)];
+  for (const offset of [0, 220]) {
+    const side = (s: string, x: number, y: number, w = 12) =>
+      token(s, x + offset, y, w);
+    tokens.push(
+      side('Grade', 0, 5),
+      side('Code', 30, 8),
+      side('Course Title', 75, 5),
+      side('Unit/s', 150, 5),
+      side(offset ? 'Second Semester' : 'First Semester', 55, 32),
+      side(offset ? 'GE-EL: B' : 'GE-EL: A', 26, 50),
+      side('Studio', 70, 47),
+      side('Practice', 70, 54),
+      side('3', 151, 50),
+      side('Total', 80, 67),
+      side('3', 151, 67),
+    );
+  }
+  tokens.push(token('Year 1', 175, 50), token('st', 191, 47, 5));
+  const d = parseProspectusText(
+    layoutText(tokens),
+    'grade-sheet.pdf',
+    'pdf-text',
+  );
+  assert.equal(d.rows[0].prerequisites, 'Year 1st');
+  assert.throws(() => confirmProspectus(d));
+  d.rows[0].prerequisites = '';
+  assert.deepEqual(
+    confirmProspectus(d).subjects.map((s) => [
+      s.code,
+      s.name,
+      s.semester,
+      s.units,
+    ]),
+    [
+      ['GE-EL: A', 'Studio Practice', 1, 3],
+      ['GE-EL: B', 'Studio Practice', 2, 3],
+    ],
+  );
+  assert.equal(d.printedTotals?.length, 2);
+});
+void test('split hours header preserves credit and flags combined requirements and summer terms', () => {
+  const h =
+    'No. of Hrs./Wk\tPre-Requisite(s)/Co-\nGrade\tCOURSE NO.\tDESCRIPTIVE TITLE\tUnits\nLec\tLab\tRequisite\n';
+  const d = parseProspectusText(
+    'First Year First Semester\n' +
+      h +
+      'IT 113\tComputing\t2\t3\t3\tnone\nLAB 123\tTraining\t3\t0\t(3)\tnone\nTOTAL\t5\t3\t3\nSUMMER OR THIRD TERM\n' +
+      h +
+      'IT 303\tCapstone\t2\t3\t3\t4th Year Standing',
+    'checklist.pdf',
+    'pdf-text',
+  );
+  assert.equal(d.rows[0].units, '3');
+  assert.equal(d.rows[1].units, '(3)');
+  assert.equal(d.rows[2].semester, '');
+  assert.ok(
+    reviewIssues(d.rows[2], d.rows).some((m) => m.includes('USC confirms')),
+  );
+  assert.match(
+    d.rows[2].prerequisites,
+    /Verify prerequisite or corequisite.*standing/i,
+  );
+  assert.throws(() => confirmProspectus(d), /unresolved credit values/);
 });

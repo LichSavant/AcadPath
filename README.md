@@ -24,7 +24,7 @@ For repeatable local upload testing, open **Settings â†’ Development / Testing â
 2. Choose a PDF, PNG, JPG, or JPEG prospectus. Replace/remove the file or cancel processing at any time.
 3. Review real extracted rows. Correct code, name, units, prerequisites, year, and semester; add missing rows or remove unwanted ones. Source text and optional corequisites are available per row.
 4. Confirm the reviewed curriculum. This persists the curriculum with setup incomplete, without assumed progress or plans.
-5. Review completed, currently taking, remaining, and failed statuses, then save. Only then do the dashboard, map, planner, and simulator become available.
+5. Review completed, currently taking, remaining, failed, and dropped statuses, then save. Only then do the dashboard, map, planner, and simulator become available.
 6. Plan semesters using real prerequisites and explicit planning assumptions. Simulations never save changes to the real record.
 
 Replacing an existing curriculum requires confirmation and resets its statuses and plan. The selected file and extracted text stay in the browser; only the confirmed structured curriculum and filename/extraction method are saved.
@@ -35,7 +35,7 @@ PDF.js reads PDF text. Tesseract performs English OCR for images and scanned PDF
 
 Limits: 20 MB, 20 PDF pages, 25-megapixel images, and 300 subjects. Row recognition is conservative and heuristic. Uncertain values remain blank and must be corrected. Unrecognized documents show an empty review, never substitute subjects. Complex or side-by-side tables, low-resolution scans, unusual course codes, and wrapped cells may require manual reconstruction. Password-protected PDFs require an unlocked copy.
 
-Review is mandatory: OCR and document layout recognition are fallible. Prerequisites use all-of semantics. Offered semesters follow the reviewed semester; alternate offerings cannot currently be edited through the review screen. Legacy CSV/JSON validation remains for existing tests/data compatibility but is no longer the student upload flow.
+Review is mandatory: OCR and document layout recognition are fallible. Prerequisites use all-of semantics. Planning semesters default to the prescribed semester and can be edited during review. Confirm actual sections in USC ISMIS. USC handles off-semester petitions and tutorials through its [enrollment guide](https://enrollmentguide.usc.edu.ph/enrollment-guide). The planner models two regular semesters and assumes no special approvals. Legacy CSV/JSON validation remains for existing tests/data compatibility but is no longer the student upload flow.
 
 ## Academic model and persistence
 

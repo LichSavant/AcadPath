@@ -235,7 +235,9 @@ export function Dashboard({
                     ? 'Current'
                     : statusOf(data.statuses, s.code) === 'failed'
                       ? 'Failed'
-                      : 'Remaining'}{' '}
+                      : statusOf(data.statuses, s.code) === 'dropped'
+                        ? 'Dropped'
+                        : 'Remaining'}{' '}
                   &middot; blocks {downstream.length}{' '}
                   {downstream.length === 1 ? 'subject' : 'subjects'}
                 </p>

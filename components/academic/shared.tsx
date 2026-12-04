@@ -25,6 +25,7 @@ export const statusLabels: Record<string, string> = {
   current: 'Currently taking',
   remaining: 'Remaining',
   failed: 'Failed',
+  dropped: 'Dropped',
   eligible: 'Can take next',
   blocked: 'Blocked',
 };

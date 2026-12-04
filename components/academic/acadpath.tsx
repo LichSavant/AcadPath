@@ -393,7 +393,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
           {error && (
             <Notice tone="warning">
               {error}
-              {!data && (
+              {!data && !pending && (
                 <Button variant="outline" onClick={() => void load()}>
                   Retry loading
                 </Button>
@@ -412,7 +412,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
               <Skeleton className="h-56" />
               <Skeleton className="h-64" />
             </div>
-          ) : error && !data ? (
+          ) : error && !data && !pending ? (
             <Blank title="Your workspace is unavailable">
               Retry loading before importing or editing records.
             </Blank>
@@ -592,7 +592,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                 <h3>Unlocks</h3>
                 <DependencyTree subjects={unlocks} onSelect={setSelected} />
                 {!unlocks.length && <p className="muted">No courses.</p>}
-                <h3>Offered in</h3>
+                <h3>Assumed availability</h3>
                 <p>
                   {selected.offered.map((s) => 'Semester ' + s).join(' and ')}
                 </p>

@@ -3,6 +3,7 @@ export const STATUSES = [
   'current',
   'completed',
   'failed',
+  'dropped',
 ] as const;
 export type Status = (typeof STATUSES)[number];
 export type Subject = {
@@ -206,7 +207,7 @@ export function evaluatePlan(data: RecordData, plan = data.plan) {
         if (missing.length)
           reasons.push(`Missing prerequisite: ${missing.join(', ')}`);
         if (!s.offered.includes(termInfo(data.settings, term.term).semester))
-          reasons.push('Not offered in this semester.');
+          reasons.push('Outside the semesters selected for this subject.');
         if (overLimit)
           reasons.push(
             `Term ${term.term + 1} exceeds ${data.settings.maxUnits} units (${units}).`,

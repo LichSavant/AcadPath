@@ -392,3 +392,25 @@ void test('Zero-unit curricula use subject completion without NaN progress', () 
     0,
   );
 });
+
+void test('a dropped USC subject earns no credit and can be completed once on a later attempt', () => {
+  const r = record();
+  r.statuses.A = 'dropped';
+  assert.equal(validateRecord(r).statuses.A, 'dropped');
+  assert.equal(summary(r).completedUnits, 0);
+  assert.ok(summary(r).blocked.some((s) => s.code === 'B'));
+  assert.equal(
+    forecast(r)
+      .plan.flatMap((t) => t.codes)
+      .filter((c) => c === 'A').length,
+    1,
+  );
+  r.statuses.A = 'completed';
+  assert.equal(summary(r).completedUnits, 3);
+  assert.ok(summary(r).eligible.some((s) => s.code === 'B'));
+  assert.ok(
+    !forecast(r)
+      .plan.flatMap((t) => t.codes)
+      .includes('A'),
+  );
+});

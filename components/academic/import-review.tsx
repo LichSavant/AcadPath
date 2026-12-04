@@ -36,6 +36,8 @@ import { extractProspectus } from '@/lib/extract-prospectus';
 import {
   confirmProspectus,
   validateProspectusFile,
+  reviewIssues,
+  totalDiscrepancies,
   type ProspectusDraft,
   type DraftRow,
 } from '@/lib/prospectus';
@@ -209,6 +211,7 @@ export function ReviewView({
     [filter, setFilter] = useState('all'),
     [reviewed, setReviewed] = useState(false),
     [replaceOpen, setReplaceOpen] = useState(false);
+  const [issuesOnly, setIssuesOnly] = useState(false);
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -306,6 +309,11 @@ export function ReviewView({
           </div>
         </div>
         {error && <Notice tone="warning">{error}</Notice>}
+        {totalDiscrepancies(draft).map((issue, i) => (
+          <Notice key={i} tone="warning">
+            {issue}
+          </Notice>
+        ))}
         {!draft.rows.length && (
           <Notice tone="warning">
             No subject rows were recognized. Add rows from the prospectus or
@@ -326,9 +334,24 @@ export function ReviewView({
             />
           </label>
           <span className="muted">
-            {draft.rows.length} rows &middot; {draft.filename}
+            {draft.rows.length} subjects &middot;{' '}
+            {draft.rows.reduce(
+              (sum, row) =>
+                sum +
+                (Number.isFinite(Number(row.units)) ? Number(row.units) : 0),
+              0,
+            )}{' '}
+            entered units &middot; {draft.filename}
           </span>
         </div>
+        <label>
+          <input
+            type="checkbox"
+            checked={issuesOnly}
+            onChange={(e) => setIssuesOnly(e.target.checked)}
+          />{' '}
+          Show rows needing correction
+        </label>
         <section className="panel table-panel extraction-table">
           <Table>
             <TableHeader>
@@ -347,99 +370,123 @@ export function ReviewView({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {draft.rows.map((r, index) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <Input
-                      aria-label={'Row ' + (index + 1) + ' code'}
-                      value={r.code}
-                      onChange={(e) => update(r.id, 'code', e.target.value)}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      aria-label={'Row ' + (index + 1) + ' subject'}
-                      value={r.name}
-                      onChange={(e) => update(r.id, 'name', e.target.value)}
-                    />
-                    <details className="row-evidence">
-                      <summary>Source / corequisite</summary>
-                      <p>{r.evidence || 'Manually entered from prospectus'}</p>
-                      <label htmlFor={'coreq-' + r.id}>
-                        Corequisite
-                        <Input
-                          id={'coreq-' + r.id}
-                          value={r.corequisites}
-                          onChange={(e) =>
-                            update(r.id, 'corequisites', e.target.value)
-                          }
-                          aria-label={'Row ' + (index + 1) + ' corequisite'}
-                        />
-                      </label>
-                    </details>
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      min="0"
-                      max="30"
-                      step=".5"
-                      aria-label={'Row ' + (index + 1) + ' units'}
-                      value={r.units}
-                      onChange={(e) => update(r.id, 'units', e.target.value)}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      aria-label={'Row ' + (index + 1) + ' prerequisite'}
-                      value={r.prerequisites}
-                      placeholder="None"
-                      onChange={(e) =>
-                        update(r.id, 'prerequisites', e.target.value)
-                      }
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Input
-                      type="number"
-                      min="1"
-                      max="8"
-                      aria-label={'Row ' + (index + 1) + ' year'}
-                      value={r.year}
-                      onChange={(e) => update(r.id, 'year', e.target.value)}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Choice
-                      label={'Row ' + (index + 1) + ' semester'}
-                      value={r.semester}
-                      onChange={(v) => update(r.id, 'semester', v)}
-                      options={[
-                        { value: '', label: 'Select' },
-                        { value: '1', label: '1st' },
-                        { value: '2', label: '2nd' },
-                      ]}
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={'Remove row ' + (index + 1)}
-                      onClick={() => {
-                        setDirty(true);
-                        setReviewed(false);
-                        setDraft({
-                          ...draft,
-                          rows: draft.rows.filter((row) => row.id !== r.id),
-                        });
-                      }}
-                    >
-                      <Trash2 size={16} />
-                    </Button>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {draft.rows.map((r, index) => {
+                const issues = reviewIssues(r, draft.rows);
+                if (issuesOnly && !issues.length) return null;
+                return (
+                  <TableRow key={r.id}>
+                    <TableCell data-label="Code">
+                      <Input
+                        aria-label={'Row ' + (index + 1) + ' code'}
+                        value={r.code}
+                        onChange={(e) => update(r.id, 'code', e.target.value)}
+                      />
+                    </TableCell>
+                    <TableCell data-label="Subject">
+                      <Input
+                        aria-label={'Row ' + (index + 1) + ' subject'}
+                        value={r.name}
+                        onChange={(e) => update(r.id, 'name', e.target.value)}
+                      />
+                      {issues.map((message, i) => (
+                        <small key={i} className="block">
+                          {message}
+                        </small>
+                      ))}
+                      <details className="row-evidence">
+                        <summary>
+                          Source and course details
+                          {r.page ? ', page ' + r.page : ''}
+                        </summary>
+                        <label htmlFor={'offered-' + r.id}>
+                          Semesters used for planning (1, 2, or 1;2)
+                          <Input
+                            id={'offered-' + r.id}
+                            value={r.offered ?? r.semester}
+                            onChange={(e) =>
+                              update(r.id, 'offered', e.target.value)
+                            }
+                          />
+                        </label>
+                        <p>
+                          {r.evidence || 'Manually entered from prospectus'}
+                        </p>
+                        <label htmlFor={'coreq-' + r.id}>
+                          Corequisite
+                          <Input
+                            id={'coreq-' + r.id}
+                            value={r.corequisites}
+                            onChange={(e) =>
+                              update(r.id, 'corequisites', e.target.value)
+                            }
+                            aria-label={'Row ' + (index + 1) + ' corequisite'}
+                          />
+                        </label>
+                      </details>
+                    </TableCell>
+                    <TableCell data-label="Units">
+                      <Input
+                        type="number"
+                        min="0"
+                        max="30"
+                        step=".5"
+                        aria-label={'Row ' + (index + 1) + ' units'}
+                        value={r.units}
+                        onChange={(e) => update(r.id, 'units', e.target.value)}
+                      />
+                    </TableCell>
+                    <TableCell data-label="Prerequisite">
+                      <Input
+                        aria-label={'Row ' + (index + 1) + ' prerequisite'}
+                        value={r.prerequisites}
+                        placeholder="None"
+                        onChange={(e) =>
+                          update(r.id, 'prerequisites', e.target.value)
+                        }
+                      />
+                    </TableCell>
+                    <TableCell data-label="Year">
+                      <Input
+                        type="number"
+                        min="1"
+                        max="8"
+                        aria-label={'Row ' + (index + 1) + ' year'}
+                        value={r.year}
+                        onChange={(e) => update(r.id, 'year', e.target.value)}
+                      />
+                    </TableCell>
+                    <TableCell data-label="Semester">
+                      <Choice
+                        label={'Row ' + (index + 1) + ' semester'}
+                        value={r.semester}
+                        onChange={(v) => update(r.id, 'semester', v)}
+                        options={[
+                          { value: '', label: 'Select' },
+                          { value: '1', label: '1st' },
+                          { value: '2', label: '2nd' },
+                        ]}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={'Remove row ' + (index + 1)}
+                        onClick={() => {
+                          setDirty(true);
+                          setReviewed(false);
+                          setDraft({
+                            ...draft,
+                            rows: draft.rows.filter((row) => row.id !== r.id),
+                          });
+                        }}
+                      >
+                        <Trash2 size={16} />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </section>

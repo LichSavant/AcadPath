@@ -104,6 +104,15 @@ void test('HTTP flow: auth → import → mark → save → reload → plan → 
     assert.deepEqual(reread.value.data, data);
     assert.equal(summary(data).completedUnits, 3);
     assert.equal(summary(data).current.length, 1);
+    const concurrent = await Promise.all([
+      request('PUT', { data, revision }),
+      request('PUT', { data, revision }),
+    ]);
+    assert.deepEqual(
+      concurrent.map((r) => r.res.status).sort((a, b) => a - b),
+      [200, 409],
+    );
+    revision = concurrent.find((r) => r.res.ok)!.value.revision;
     const stale = await request('PUT', { data, revision: revision - 1 });
     assert.equal(stale.res.status, 409);
     data = { ...data, plan: forecast(data).plan };
@@ -156,7 +165,11 @@ void test('HTTP flow: auth → import → mark → save → reload → plan → 
       assert.deepEqual((await request('GET')).value.data, data);
     }
     for (let attempt = 0; attempt < 2; attempt++) {
-      const reset = await request('DELETE');
+      const [reset, racingSave] = await Promise.all([
+        request('DELETE'),
+        request('PUT', { data, revision }),
+      ]);
+      assert.ok([200, 409].includes(racingSave.res.status));
       assert.equal(reset.res.status, 200);
       assert.deepEqual(reset.value, { success: true });
       const clean = await request('GET');

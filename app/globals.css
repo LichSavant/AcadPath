@@ -2139,3 +2139,25 @@ label > input,
     transition: none;
   }
 }
+
+@media (max-width: 640px) {
+  .extraction-table table, .extraction-table tbody {
+    display: block;
+    min-width: 0;
+    width: 100%;
+  }
+  .extraction-table thead { display: none; }
+  .extraction-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: .75rem;
+  }
+  .extraction-table td { min-width: 0; white-space: normal; }
+  .extraction-table td:nth-child(2), .extraction-table td:nth-child(4) { grid-column: 1 / -1; }
+  .extraction-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: .25rem;
+    font-size: .8rem;
+  }
+}

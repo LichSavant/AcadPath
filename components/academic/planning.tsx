@@ -107,6 +107,11 @@ export function Planner({
           <h2>Planning assumptions</h2>
           <CalendarDays size={20} />
         </div>
+        <p className="muted">
+          Forecasts use the two regular semesters in your reviewed curriculum.
+          Check actual offerings in USC ISMIS. Summer classes and petition
+          approvals are outside this estimate.
+        </p>
         <div className="settings-grid">
           <label htmlFor="start-year">
             Academic year starts
@@ -213,7 +218,7 @@ export function Planner({
         </Notice>
       )}
       <Notice>
-        Expected graduation:{' '}
+        Projected graduation:{' '}
         <strong>{graduationLabel(draft, projection.graduation)}</strong>.{' '}
         {projection.unresolved.length > 0 && (
           <span>
@@ -558,7 +563,9 @@ export function Simulator({ data }: { data: RecordData }) {
         )}
       </section>
       {action === 'remove' && (
-        <Notice>Removed subjects move to a later offering.</Notice>
+        <Notice>
+          The simulation looks for a later semester that fits your plan.
+        </Notice>
       )}
       {!scenario ? (
         <Blank title="No subjects available for this scenario">
@@ -591,7 +598,7 @@ export function Simulator({ data }: { data: RecordData }) {
                 key={view.title}
               >
                 <p className="eyebrow">{view.title}</p>
-                <span className="muted">Expected graduation</span>
+                <span className="muted">Projected graduation</span>
                 <h2
                   className={
                     i && delay !== null && delay !== 0 ? 'changed-value' : ''
