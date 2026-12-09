@@ -48,10 +48,17 @@ import {
   statusOf,
   eligibility,
   completedCodes,
+  periodLabel,
   type RecordData,
   type Status,
 } from '@/lib/academic';
-import { Choice, Notice, statusLabels, filterOptions } from './shared';
+import {
+  Choice,
+  Notice,
+  statusLabels,
+  filterOptions,
+  useUnsavedChanges,
+} from './shared';
 
 export function UploadView({
   hasRecord,
@@ -211,15 +218,15 @@ export function ReviewView({
     [filter, setFilter] = useState('all'),
     [reviewed, setReviewed] = useState(false),
     [replaceOpen, setReplaceOpen] = useState(false);
+  const [standingChecks, setStandingChecks] = useState<
+    NonNullable<RecordData['standingChecks']>
+  >(() => structuredClone(data?.standingChecks ?? {}));
+  const [electiveCredits, setElectiveCredits] = useState<
+    NonNullable<RecordData['electiveCredits']>
+  >(() => structuredClone(data?.electiveCredits ?? {}));
   const [issuesOnly, setIssuesOnly] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (dirty) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  const [dirty, setDirty] = useState(!!pending);
+  useUnsavedChanges(dirty);
   function update(id: string, key: keyof DraftRow, value: string) {
     setDirty(true);
     setReviewed(false);
@@ -245,7 +252,7 @@ export function ReviewView({
           curriculum,
           statuses: {},
           plan: [],
-          settings: defaultSettings(),
+          settings: defaultSettings(curriculum),
           setupComplete: false,
         })
       ) {
@@ -275,6 +282,8 @@ export function ReviewView({
           validateRecord({
             ...data,
             statuses: completeStatuses,
+            standingChecks,
+            electiveCredits,
             setupComplete: true,
           }),
         )
@@ -399,7 +408,8 @@ export function ReviewView({
                           {r.page ? ', page ' + r.page : ''}
                         </summary>
                         <label htmlFor={'offered-' + r.id}>
-                          Semesters used for planning (1, 2, or 1;2)
+                          Planning terms (1, 2, 3 = Summer; separate with
+                          semicolons)
                           <Input
                             id={'offered-' + r.id}
                             value={r.offered ?? r.semester}
@@ -408,6 +418,30 @@ export function ReviewView({
                             }
                           />
                         </label>
+                        <label htmlFor={'standing-' + r.id}>
+                          Year-standing requirement (source wording)
+                          <Input
+                            id={'standing-' + r.id}
+                            value={r.standing ?? ''}
+                            onChange={(e) =>
+                              update(r.id, 'standing', e.target.value)
+                            }
+                          />
+                        </label>
+                        {r.electiveOptions?.length ? (
+                          <details>
+                            <summary>
+                              Listed elective options (
+                              {r.electiveOptions.length})
+                            </summary>
+                            <p>{r.electiveOptions.join(', ')}</p>
+                            <p className="muted">
+                              A listed option still needs verified credit for
+                              this slot. Options are not additional required
+                              subjects.
+                            </p>
+                          </details>
+                        ) : null}
                         <p>
                           {r.evidence || 'Manually entered from prospectus'}
                         </p>
@@ -464,6 +498,7 @@ export function ReviewView({
                           { value: '', label: 'Select' },
                           { value: '1', label: '1st' },
                           { value: '2', label: '2nd' },
+                          { value: '3', label: 'Summer' },
                         ]}
                       />
                     </TableCell>
@@ -520,8 +555,9 @@ export function ReviewView({
             Add Row
           </Button>
           <p className="muted">
-            Separate prerequisites with semicolons. Offerings follow the listed
-            semester.
+            Separate course prerequisites with semicolons. Standing is a
+            separate requirement in course details. Planning terms default to
+            the recommended term; verify actual availability with USC.
           </p>
         </div>
         <details className="section-block extracted-text">
@@ -566,7 +602,7 @@ export function ReviewView({
     );
   if (!data) return null;
   const shown = data.curriculum.subjects.filter((s) =>
-    matchesSubject(s, statuses, search, filter),
+    matchesSubject(s, statuses, search, filter, standingChecks),
   );
   const concurrent = new Set(
     Object.keys(statuses).filter((c) => statuses[c] === 'current'),
@@ -574,7 +610,8 @@ export function ReviewView({
   const conflicts = data.curriculum.subjects.filter(
     (s) =>
       statuses[s.code] === 'current' &&
-      !eligibility(s, completedCodes(statuses), concurrent).eligible,
+      eligibility(s, completedCodes(statuses), concurrent, standingChecks)
+        .state === 'blocked',
   );
   return (
     <div className="stack">
@@ -615,7 +652,8 @@ export function ReviewView({
           options={
             data.setupComplete === false
               ? filterOptions.filter(
-                  (o) => !['eligible', 'blocked'].includes(o.value),
+                  (o) =>
+                    !['eligible', 'conditional', 'blocked'].includes(o.value),
                 )
               : filterOptions
           }
@@ -648,6 +686,18 @@ export function ReviewView({
                 <TableCell>{s.units}</TableCell>
                 <TableCell>
                   {s.prerequisites.join(', ') || 'None'}
+                  {s.standing && (
+                    <small className="block">
+                      {s.standing.text} -{' '}
+                      {standingChecks[s.code]?.state ?? 'unverified'}
+                    </small>
+                  )}
+                  {s.electiveOptions?.length ? (
+                    <small className="block">
+                      Elective slot -{' '}
+                      {electiveCredits[s.code]?.code ?? 'No verified selection'}
+                    </small>
+                  ) : null}
                   {s.corequisites.length > 0 && (
                     <small className="muted">
                       Co: {s.corequisites.join(', ')}
@@ -655,7 +705,7 @@ export function ReviewView({
                   )}
                 </TableCell>
                 <TableCell>
-                  {s.year} / {s.semester}
+                  {s.year} / {periodLabel(s.semester)}
                 </TableCell>
                 <TableCell>
                   <Choice
@@ -677,6 +727,157 @@ export function ReviewView({
         </Table>
         {!shown.length && <p className="table-empty">No matching subjects.</p>}
       </section>
+      {data.curriculum.subjects.some(
+        (s) => s.standing || s.electiveOptions?.length,
+      ) && (
+        <section className="section-block stack">
+          <h2>Standing and elective verification</h2>
+          <p className="muted">
+            These are your recorded confirmations, not an automated USC
+            eligibility decision. Use your academic record or adviser guidance.
+            Unverified standing permits a clearly conditional plan; unmet
+            standing blocks enrollment eligibility.
+          </p>
+          {data.curriculum.subjects
+            .filter((s) => s.standing)
+            .map((s) => (
+              <article className="soft-panel stack" key={s.code}>
+                <h3>
+                  {s.code} - {s.standing!.text}
+                </h3>
+                <Choice
+                  label={s.code + ' standing confirmation'}
+                  value={standingChecks[s.code]?.state ?? 'unverified'}
+                  options={[
+                    {
+                      value: 'unverified',
+                      label: 'Unverified - conditional eligibility',
+                    },
+                    { value: 'confirmed', label: 'Confirmed requirement met' },
+                    { value: 'unmet', label: 'Confirmed requirement unmet' },
+                  ]}
+                  onChange={(value) => {
+                    setDirty(true);
+                    setStandingChecks((old) => {
+                      const next = { ...old };
+                      if (value === 'unverified') delete next[s.code];
+                      else
+                        next[s.code] = {
+                          state: value as 'confirmed' | 'unmet',
+                          evidence: old[s.code]?.evidence ?? '',
+                        };
+                      return next;
+                    });
+                  }}
+                />
+                {standingChecks[s.code] && (
+                  <label
+                    htmlFor={'standing-note-' + encodeURIComponent(s.code)}
+                  >
+                    Verification source / note (required)
+                    <Input
+                      id={'standing-note-' + encodeURIComponent(s.code)}
+                      aria-label={s.code + ' standing verification note'}
+                      maxLength={500}
+                      value={standingChecks[s.code].evidence}
+                      onChange={(e) => {
+                        setDirty(true);
+                        setStandingChecks((old) => ({
+                          ...old,
+                          [s.code]: {
+                            ...old[s.code],
+                            evidence: e.target.value,
+                          },
+                        }));
+                      }}
+                    />
+                  </label>
+                )}
+              </article>
+            ))}
+          {data.curriculum.subjects
+            .filter((s) => s.electiveOptions?.length)
+            .map((s) => (
+              <article className="soft-panel stack" key={s.code}>
+                <h3>
+                  {s.code} - {s.name}
+                </h3>
+                <p className="muted">
+                  Credit applies to this original {s.units}-unit slot once.
+                  Unlisted substitutions require adviser verification and are
+                  not accepted automatically.
+                </p>
+                <Choice
+                  label={s.code + ' elective option'}
+                  value={electiveCredits[s.code]?.code ?? ''}
+                  options={[
+                    { value: '', label: 'Choose a listed equivalent' },
+                    ...s.electiveOptions!.map((code) => ({
+                      value: code,
+                      label: code,
+                    })),
+                  ]}
+                  onChange={(value) => {
+                    setDirty(true);
+                    setElectiveCredits((old) => {
+                      const next = { ...old };
+                      if (!value) delete next[s.code];
+                      else
+                        next[s.code] = {
+                          code: value,
+                          verified: false,
+                          evidence: '',
+                        };
+                      return next;
+                    });
+                  }}
+                />
+                {electiveCredits[s.code] && (
+                  <>
+                    <label
+                      className="checkbox-label"
+                      htmlFor={'elective-confirm-' + encodeURIComponent(s.code)}
+                    >
+                      <Checkbox
+                        id={'elective-confirm-' + encodeURIComponent(s.code)}
+                        checked={electiveCredits[s.code].verified}
+                        onCheckedChange={(value) => {
+                          setDirty(true);
+                          setElectiveCredits((old) => ({
+                            ...old,
+                            [s.code]: { ...old[s.code], verified: !!value },
+                          }));
+                        }}
+                      />
+                      I verified that this course earns credit for this slot.
+                    </label>
+                    <label
+                      htmlFor={'elective-note-' + encodeURIComponent(s.code)}
+                    >
+                      Credit verification source / note
+                      <Input
+                        id={'elective-note-' + encodeURIComponent(s.code)}
+                        aria-label={s.code + ' elective verification note'}
+                        maxLength={500}
+                        value={electiveCredits[s.code].evidence}
+                        onChange={(e) => {
+                          setDirty(true);
+                          setElectiveCredits((old) => ({
+                            ...old,
+                            [s.code]: {
+                              ...old[s.code],
+                              evidence: e.target.value,
+                            },
+                          }));
+                        }}
+                      />
+                    </label>
+                  </>
+                )}
+              </article>
+            ))}
+        </section>
+      )}
     </div>
   );
 }
@@ -698,6 +899,11 @@ export function ProfileSettings({
       data.curriculum.curriculumYear?.toString() ?? '',
     ),
     [error, setError] = useState('');
+  useUnsavedChanges(
+    studentName !== (data.profile?.name ?? name) ||
+      program !== (data.curriculum.program ?? '') ||
+      year !== (data.curriculum.curriculumYear?.toString() ?? ''),
+  );
   async function commit() {
     setError('');
     try {

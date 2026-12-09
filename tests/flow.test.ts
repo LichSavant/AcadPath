@@ -45,13 +45,14 @@ void test('HTTP flow: auth → import → mark → save → reload → plan → 
       },
     };
   };
+  assert.equal((await fetch(base + '/curriculum-template.csv')).status, 404);
   const original = await request('GET');
   assert.equal(original.res.status, 200);
   // This test uses the dedicated local development identity. Restore existing data.
   let revision = original.value.revision;
   const curriculum = importCurriculum(
     await readFile(
-      new URL('../public/curriculum-template.csv', import.meta.url),
+      new URL('./fixtures/curriculum-template.csv', import.meta.url),
       'utf8',
     ),
     'Test import.csv',
@@ -73,6 +74,12 @@ void test('HTTP flow: auth → import → mark → save → reload → plan → 
     plan: [],
   };
   try {
+    const demo = await request('PUT', {
+      data: { ...data, curriculum: { ...data.curriculum, source: 'sample' } },
+      revision,
+    });
+    assert.equal(demo.res.status, 400);
+    assert.deepEqual((await request('GET')).value, original.value);
     const confirmed = await request('PUT', {
       data: { ...data, statuses: {}, setupComplete: false },
       revision,

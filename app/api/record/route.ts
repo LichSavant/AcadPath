@@ -17,8 +17,11 @@ export async function GET() {
       )
       .bind(user.userId)
       .first<{ document: string; revision: number }>();
+    const data = row ? (JSON.parse(row.document) as RecordData) : null;
+    // Legacy demo records must not populate a student's workspace. Retain the
+    // revision so their next real import can replace the record atomically.
     return json({
-      data: row ? JSON.parse(row.document) : null,
+      data: data?.curriculum.source === 'sample' ? null : data,
       revision: row?.revision ?? 0,
     });
   } catch (error) {
@@ -80,6 +83,8 @@ export async function PUT(request: Request) {
       return json({ error: 'Record is too large.' }, 413);
     const input = JSON.parse(body);
     data = validateRecord(input.data);
+    if (data.curriculum.source === 'sample')
+      throw new Error('Upload your own prospectus to save an academic record.');
     revision = input.revision;
     if (!Number.isInteger(revision) || revision < 0)
       throw new Error('Invalid record revision.');

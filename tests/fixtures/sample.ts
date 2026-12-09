@@ -1,4 +1,4 @@
-import { validateCurriculum } from './import.ts';
+import { validateCurriculum } from '../../lib/import.ts';
 const rows: [string, string, number, number, number, string?, string?][] = [
   ['CS101', 'Introduction to Computing', 3, 1, 1],
   ['CS102', 'Programming Fundamentals', 3, 1, 1],

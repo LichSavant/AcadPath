@@ -1,5 +1,5 @@
 ﻿'use client';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import {
   CalendarDays,
   WandSparkles,
@@ -8,13 +8,25 @@ import {
   Save,
   FlaskConical,
   ArrowRight,
+  TriangleAlert,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import {
+  Table,
+  TableHeader,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableCell,
+  TableCaption,
+} from '@/components/ui/table';
+import {
   forecast,
+  planningLoad,
+  planningStartLevel,
   projectPath,
   graduationLabel,
   evaluatePlan,
@@ -34,10 +46,13 @@ import { validateRecord } from '@/lib/import';
 import {
   Choice,
   Notice,
+  AvailabilityNotice,
+  TermNavigation,
   Blank,
   Pill,
   CourseCode,
   ComparisonMetric,
+  useUnsavedChanges,
 } from './shared';
 
 export function Planner({
@@ -57,6 +72,7 @@ export function Planner({
     [activeTerm, setActiveTerm] = useState(0),
     [search, setSearch] = useState(''),
     [filter, setFilter] = useState('all');
+  useUnsavedChanges(JSON.stringify(draft) !== JSON.stringify(data));
   const evaluation = useMemo(() => evaluatePlan(draft), [draft]);
   const projection = useMemo(() => projectPath(draft), [draft]);
   const used = new Set(draft.plan.flatMap((t) => t.codes));
@@ -108,9 +124,10 @@ export function Planner({
           <CalendarDays size={20} />
         </div>
         <p className="muted">
-          Forecasts use the two regular semesters in your reviewed curriculum.
-          Check actual offerings in USC ISMIS. Summer classes and petition
-          approvals are outside this estimate.
+          Forecasts follow your curriculum calendar, including Summer when
+          present. Listed terms are planning assumptions, not confirmed
+          enrollment availability. Check actual offerings and any special
+          approvals with USC.
         </p>
         <div className="settings-grid">
           <label htmlFor="start-year">
@@ -146,27 +163,92 @@ export function Planner({
               options={[
                 { value: '1', label: 'Semester 1' },
                 { value: '2', label: 'Semester 2' },
+                ...(draft.settings.includeSummer
+                  ? [{ value: '3', label: 'Summer' }]
+                  : []),
               ]}
             />
           </div>
-          <label htmlFor="max-units">
-            Maximum units per semester
+          <div>
+            <p className="field-label">Planning load</p>
+            <Choice
+              label="Planning load mode"
+              value={
+                draft.settings.maxUnits === null ? 'prescribed' : 'personal'
+              }
+              options={[
+                { value: 'prescribed', label: 'Use prospectus term loads' },
+                { value: 'personal', label: 'Set a personal unit limit' },
+              ]}
+              onChange={(mode) =>
+                setDraft((d) => ({
+                  ...d,
+                  settings: {
+                    ...d.settings,
+                    maxUnits:
+                      mode === 'prescribed'
+                        ? null
+                        : planningLoad(
+                            {
+                              ...d,
+                              settings: { ...d.settings, maxUnits: null },
+                            },
+                            activeTerm,
+                          ),
+                  },
+                }))
+              }
+            />
+          </div>
+          <label htmlFor="start-level">
+            Curriculum year at first future term
             <Input
-              id="max-units"
+              id="start-level"
               type="number"
               min="1"
-              max="40"
-              step=".5"
-              value={draft.settings.maxUnits}
+              max="8"
+              value={planningStartLevel(draft)}
               onChange={(e) =>
                 setDraft((d) => ({
                   ...d,
-                  settings: { ...d.settings, maxUnits: Number(e.target.value) },
+                  settings: {
+                    ...d.settings,
+                    startLevel: Number(e.target.value),
+                  },
                 }))
               }
             />
           </label>
+          {draft.settings.maxUnits !== null && (
+            <label htmlFor="max-units">
+              Personal unit cap per term (not a USC limit)
+              <Input
+                id="max-units"
+                type="number"
+                min="1"
+                max="9000"
+                step=".5"
+                value={draft.settings.maxUnits}
+                onChange={(e) =>
+                  setDraft((d) => ({
+                    ...d,
+                    settings: {
+                      ...d.settings,
+                      maxUnits: Number(e.target.value),
+                    },
+                  }))
+                }
+              />
+            </label>
+          )}
         </div>
+        <p className="muted">
+          Prescribed loads come from each curriculum year and term, including
+          Summer. They are not official maximum enrollment limits. The starting
+          curriculum year is a planning position, not a standing confirmation.
+          Graduation projections assume future passes and fulfillment of
+          standing requirements; eligibility warnings remain separate.
+        </p>
         <label htmlFor="assume-pass" className="checkbox-label">
           <Checkbox
             id="assume-pass"
@@ -207,6 +289,17 @@ export function Planner({
         </div>
       </div>
       {error && <Notice tone="warning">{error}</Notice>}
+      {evaluation.conditional.length > 0 && (
+        <Notice tone="warning">
+          Conditional plan: {evaluation.conditional.join(', ')}. Standing or an
+          earlier conditional pass must be verified before enrollment. Projected
+          progress is conditional.
+        </Notice>
+      )}
+      <AvailabilityNotice
+        entries={evaluation.terms.flatMap((term) => term.entries)}
+        subjects={draft.curriculum.subjects}
+      />
       {evaluation.warnings.length > 0 && (
         <Notice tone="warning">
           <strong>Plan needs attention</strong>
@@ -220,32 +313,46 @@ export function Planner({
       <Notice>
         Projected graduation:{' '}
         <strong>{graduationLabel(draft, projection.graduation)}</strong>.{' '}
+        Prescribed endpoint:{' '}
+        {projection.prescribedGraduation < 0
+          ? 'before this planning period'
+          : termLabel(draft.settings, projection.prescribedGraduation)}
+        .{' '}
+        {projection.graduation !== null &&
+          projection.graduation !== projection.prescribedGraduation && (
+            <span>
+              The personalized projection is{' '}
+              {Math.abs(
+                projection.graduation - projection.prescribedGraduation,
+              )}{' '}
+              terms{' '}
+              {projection.graduation > projection.prescribedGraduation
+                ? 'later'
+                : 'earlier'}
+              , reflecting progress, capacity, prerequisite constraints, and
+              saved placements.{' '}
+            </span>
+          )}
         {projection.unresolved.length > 0 && (
           <span>
             Unresolved within 24 terms: {projection.unresolved.join(', ')}.
           </span>
         )}
       </Notice>
-      <nav className="planner-term-nav" aria-label="Planned semesters">
-        {Array.from({ length: termCount }, (_, term) => {
+      <TermNavigation
+        label="Planned semesters"
+        activeTerm={activeTerm}
+        onSelect={setActiveTerm}
+        terms={Array.from({ length: termCount }, (_, term) => {
           const termPlan = evaluation.terms.find((t) => t.term === term);
-          return (
-            <button
-              key={term}
-              className="term-selector"
-              aria-pressed={activeTerm === term}
-              onClick={() => setActiveTerm(term)}
-            >
-              <span className="eyebrow">TERM {term + 1}</span>
-              <strong>{termLabel(draft.settings, term)}</strong>
-              <small>
-                {termPlan?.units ?? 0} units · {termPlan?.entries.length ?? 0}{' '}
-                subjects
-              </small>
-            </button>
-          );
+          return {
+            term,
+            label: termLabel(draft.settings, term),
+            units: termPlan?.units ?? 0,
+            subjectCount: termPlan?.entries.length ?? 0,
+          };
         })}
-      </nav>
+      />
       <div className="planning-layout">
         <div className="planner-timeline">
           <p className="eyebrow">MY PLANNED SEMESTER</p>
@@ -303,9 +410,23 @@ export function Planner({
                               </span>{' '}
                               <Pill
                                 status={
-                                  entry?.eligible ? 'eligible' : 'blocked'
+                                  entry?.eligible
+                                    ? entry.conditions?.length
+                                      ? 'conditional'
+                                      : 'eligible'
+                                    : 'blocked'
                                 }
                               />
+                              {entry?.conditions?.map((r) => (
+                                <p className="candidate-reason" key={r}>
+                                  {r}
+                                </p>
+                              ))}
+                              {entry?.availabilityWarnings?.map((r) => (
+                                <p className="candidate-reason" key={r}>
+                                  {r}
+                                </p>
+                              ))}
                               {entry?.reasons.map((r) => (
                                 <p className="failed-text" key={r}>
                                   {r}
@@ -361,7 +482,7 @@ export function Planner({
                     <div className="row">
                       <strong className="unit-total">
                         {termEvaluation?.units ?? 0}{' '}
-                        <span>/ {draft.settings.maxUnits} units</span>
+                        <span>/ {planningLoad(draft, term)} units</span>
                       </strong>
                       <span>{progress.progress}% projected completion</span>
                     </div>
@@ -373,6 +494,11 @@ export function Planner({
                       {progress.completedUnits} completed units ·{' '}
                       {progress.remainingUnits} remaining
                     </small>
+                    {progress.explanations.map((reason) => (
+                      <p className="muted" key={reason}>
+                        {reason}
+                      </p>
+                    ))}
                   </footer>
                 </section>
               );
@@ -406,7 +532,7 @@ export function Planner({
             onChange={setFilter}
             options={[
               { value: 'all', label: 'All unplanned subjects' },
-              { value: 'eligible', label: 'Can take this semester' },
+              { value: 'eligible', label: 'Eligible or conditional this term' },
             ]}
           />
           <div className="candidate-list">
@@ -421,7 +547,25 @@ export function Planner({
                     <span>{s.units} units</span>
                   </div>
                   <p>{s.name}</p>
-                  <Pill status={result.eligible ? 'eligible' : 'blocked'} />
+                  <Pill
+                    status={
+                      result.eligible
+                        ? result.conditions?.length
+                          ? 'conditional'
+                          : 'eligible'
+                        : 'blocked'
+                    }
+                  />
+                  {result.conditions?.map((r) => (
+                    <p className="candidate-reason" key={r}>
+                      {r}
+                    </p>
+                  ))}
+                  {result.availabilityWarnings?.map((r) => (
+                    <p className="candidate-reason" key={r}>
+                      {r}
+                    </p>
+                  ))}
                   {result.reasons.map((r) => (
                     <p className="candidate-reason" key={r}>
                       {r}
@@ -437,7 +581,9 @@ export function Planner({
                       )
                     }
                   >
-                    {coreqOnly ? 'Add with Corequisite' : 'Add to semester'}{' '}
+                    {coreqOnly
+                      ? 'Add; corequisite still needed'
+                      : 'Add to semester'}{' '}
                     <Plus size={14} />
                   </Button>
                 </article>
@@ -446,7 +592,7 @@ export function Planner({
           </div>
           {!candidates.length && (
             <Blank title="No matching candidates">
-              Try another filter or semester.
+              Try another filter or term.
             </Blank>
           )}
           <p className="muted">Add corequisites together before saving.</p>
@@ -455,37 +601,50 @@ export function Planner({
     </div>
   );
 }
-export function Simulator({ data }: { data: RecordData }) {
+export const Simulator = memo(function Simulator({
+  data,
+}: {
+  data: RecordData;
+}) {
   const [action, setAction] = useState<Scenario['action']>('fail'),
     [code, setCode] = useState(''),
-    [term, setTerm] = useState(1);
-  const baseline = useMemo(() => projectPath(data), [data]),
-    baselineStats = summary(data);
-  const planned = new Set(
-    (action === 'add'
-      ? data.plan
-      : data.plan.length
+    [term, setTerm] = useState(1),
+    [resetKey, setResetKey] = useState(0);
+  const baseline = useMemo(() => projectPath(data), [data]);
+  const baselineStats = useMemo(() => summary(data), [data]);
+  const subjects = useMemo(() => {
+    const planned = new Set(
+      (action === 'add'
         ? data.plan
-        : baseline.plan
-    ).flatMap((t) => t.codes),
-  );
-  const subjects = data.curriculum.subjects.filter((s) =>
-    action === 'pass'
-      ? statusOf(data.statuses, s.code) === 'current'
-      : action === 'remove'
-        ? planned.has(s.code)
-        : action === 'add'
-          ? !planned.has(s.code) &&
-            !['completed', 'current'].includes(statusOf(data.statuses, s.code))
-          : statusOf(data.statuses, s.code) !== 'completed',
-  );
+        : data.plan.length
+          ? data.plan
+          : baseline.plan
+      ).flatMap((t) => t.codes),
+    );
+    return data.curriculum.subjects.filter((s) =>
+      action === 'pass'
+        ? statusOf(data.statuses, s.code) === 'current'
+        : action === 'remove'
+          ? planned.has(s.code)
+          : action === 'add'
+            ? !planned.has(s.code) &&
+              !['completed', 'current'].includes(
+                statusOf(data.statuses, s.code),
+              )
+            : statusOf(data.statuses, s.code) !== 'completed',
+    );
+  }, [data, action, baseline.plan]);
   const chosen = subjects.some((s) => s.code === code)
     ? code
     : (subjects[0]?.code ?? '');
-  const scenario = chosen
-    ? simulate(data, { code: chosen, action, term })
-    : null;
-  const evaluation = scenario ? evaluatePlan(scenario.data) : null;
+  const scenario = useMemo(
+    () => (chosen ? simulate(data, { code: chosen, action, term }) : null),
+    [data, chosen, action, term],
+  );
+  const evaluation = useMemo(
+    () => (scenario ? evaluatePlan(scenario.data) : null),
+    [scenario],
+  );
   const delay =
     scenario &&
     baseline.graduation !== null &&
@@ -513,6 +672,7 @@ export function Simulator({ data }: { data: RecordData }) {
             setAction('fail');
             setCode('');
             setTerm(1);
+            setResetKey((key) => key + 1);
           }}
         >
           Reset scenario
@@ -606,6 +766,11 @@ export function Simulator({ data }: { data: RecordData }) {
                 >
                   {graduationLabel(view.record, view.result.graduation)}
                 </h2>
+                <p className="muted">
+                  {i ? 'Simulated' : 'Actual'} completed units:{' '}
+                  <strong>{view.stats.completedUnits}</strong> /{' '}
+                  {view.stats.totalUnits}
+                </p>
                 <div className="comparison-stats">
                   {scenario.summary.eligible.length !==
                     baselineStats.eligible.length && (
@@ -632,28 +797,58 @@ export function Simulator({ data }: { data: RecordData }) {
                     />
                   )}
                 </div>
-                {i === 1 && (
-                  <p
-                    className={
-                      'scenario-impact ' +
-                      (delay !== null && delay !== 0 ? 'changed-value' : '')
-                    }
-                  >
-                    {delay === null
-                      ? 'Resolve scheduling conflicts for an estimate.'
-                      : delay === 0
-                        ? 'No graduation change.'
-                        : Math.abs(delay) +
-                          (Math.abs(delay) === 1
-                            ? ' semester '
-                            : ' semesters ') +
-                          (delay > 0 ? 'later' : 'earlier') +
-                          ' than the current path.'}
-                  </p>
-                )}
               </section>
             ))}
           </div>
+          <section
+            className="accent-panel stack"
+            aria-label="Graduation impact"
+            aria-live="polite"
+          >
+            <p className="eyebrow">GRADUATION IMPACT</p>
+            <p className="unit-total">
+              {delay === null
+                ? 'Estimate unresolved'
+                : delay === 0
+                  ? 'No graduation delay'
+                  : Math.abs(delay) +
+                    (Math.abs(delay) === 1
+                      ? ' academic term '
+                      : ' academic terms ') +
+                    (delay > 0 ? 'later' : 'earlier')}
+            </p>
+            <p className="muted">
+              {delay === null
+                ? 'Resolve the scheduling constraints below to compare graduation dates.'
+                : 'Compared with your current projection above. Estimates assume future passes and fulfillment of standing requirements.'}{' '}
+              Your saved academic record is unchanged.
+            </p>
+          </section>
+          {scenario.forecast.conditional.length > 0 && (
+            <Notice tone="warning">
+              {scenario.forecast.conditional.length} subjects have conditional
+              eligibility. Verify standing and prerequisite assumptions before
+              enrollment.
+              <details>
+                <summary className="text-button">
+                  View conditional subjects
+                </summary>
+                <ul className="help-list max-h-48 overflow-y-auto break-words">
+                  {scenario.forecast.conditional.map((code) => (
+                    <li key={code}>
+                      {subjectLabel(data.curriculum.subjects, code)}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </Notice>
+          )}
+          <AvailabilityNotice
+            entries={scenario.forecast.termDetails.flatMap(
+              (term) => term.entries,
+            )}
+            subjects={data.curriculum.subjects}
+          />
           {scenario.forecast.unresolved.length > 0 && (
             <Notice tone="warning">
               Unresolved: {scenario.forecast.unresolved.join(', ')}. Check
@@ -661,14 +856,26 @@ export function Simulator({ data }: { data: RecordData }) {
             </Notice>
           )}
           <div className="two-columns">
-            <section className="section-block">
-              <h2>Affected Subjects</h2>
+            <details
+              className="section-block"
+              key={action + ':' + chosen + ':' + term}
+            >
+              <summary className="text-button">
+                Affected Subjects ({scenario.affected.length})
+              </summary>
+              <ul className="help-list break-words">
+                {scenario.affected.map((code) => (
+                  <li key={code}>
+                    {subjectLabel(data.curriculum.subjects, code)}
+                  </li>
+                ))}
+              </ul>
               <div className="edge-list">
                 {prerequisiteEdges(data.curriculum.subjects, chosen).map(
                   (e) => (
-                    <p key={e.from + e.to}>
-                      <strong>{e.from}</strong>
-                      <ArrowRight size={14} />
+                    <p key={e.from + ':' + e.to}>
+                      <CourseCode code={e.from} />
+                      <ArrowRight size={14} aria-hidden="true" />
                       {subjectLabel(data.curriculum.subjects, e.to)}
                     </p>
                   ),
@@ -677,9 +884,11 @@ export function Simulator({ data }: { data: RecordData }) {
               {!scenario.affected.length && (
                 <p className="muted">No dependent subjects.</p>
               )}
-            </section>
+            </details>
             <section className="section-block">
-              <h2>Eligibility changes</h2>
+              {eligibilityChanges.length > 0 && (
+                <h2>Eligibility changes ({eligibilityChanges.length})</h2>
+              )}
               {eligibilityChanges.map((s) => (
                 <div className="record-line" key={s.code}>
                   <div>
@@ -698,73 +907,246 @@ export function Simulator({ data }: { data: RecordData }) {
               )}
             </section>
           </div>
-          <section className="section-block">
-            <div className="section-heading">
-              <h2>Simulated Plan</h2>
-            </div>
-            <div className="simulation-terms">
-              {scenario.forecast.plan
-                .filter((t) => {
-                  const previous = baseline.plan.find((b) => b.term === t.term);
-                  return (
-                    !previous ||
-                    t.codes.length !== previous.codes.length ||
-                    t.codes.some((c) => !previous.codes.includes(c))
-                  );
-                })
-                .map((t) => {
-                  const projected = evaluation?.terms.find(
-                    (e) => e.term === t.term,
-                  );
-                  return (
-                    <div className="simulation-term" key={t.term}>
-                      <p className="eyebrow">TERM {t.term + 1}</p>
-                      <strong>{termLabel(data.settings, t.term)}</strong>
-                      <p>
-                        {t.codes.join(', ') ||
-                          'No available subjects this semester'}
-                      </p>
-                      <div className="record-line">
-                        <span>{projected?.units ?? 0} units</span>
-                        <span>{projected?.remainingUnits ?? 0} remaining</span>
-                      </div>
-                      <Progress
-                        value={projected?.progress ?? 0}
-                        aria-label={
-                          'Simulated completion after term ' + (t.term + 1)
-                        }
-                      />
-                    </div>
-                  );
-                })}
-            </div>
-            {scenario.forecast.plan.length > 0 &&
-              scenario.forecast.plan.every((t) => {
-                const previous = baseline.plan.find((b) => b.term === t.term);
-                return (
-                  previous &&
-                  t.codes.length === previous.codes.length &&
-                  t.codes.every((c) => previous.codes.includes(c))
-                );
-              }) && (
-                <p className="muted">
-                  Your semester subjects stay on the same path.
-                </p>
-              )}
-            {!scenario.forecast.plan.length && (
-              <Blank
-                title={
-                  scenario.forecast.unresolved.length
-                    ? 'No feasible future subjects'
-                    : 'No future semesters needed'
-                }
-              >
-                Review the comparison and any unresolved subjects above.
-              </Blank>
-            )}
-          </section>
+          <SimulatedPlanView
+            key={action + ':' + chosen + ':' + term + ':' + resetKey}
+            data={data}
+            scenario={scenario}
+            evaluation={evaluation}
+            baselineStats={baselineStats}
+            baselinePlan={baseline.plan}
+          />
         </>
       )}
     </div>
   );
-}
+});
+
+const SimulatedPlanView = memo(function SimulatedPlanView({
+  data,
+  scenario,
+  evaluation,
+  baselineStats,
+  baselinePlan,
+}: {
+  data: RecordData;
+  scenario: ReturnType<typeof simulate>;
+  evaluation: ReturnType<typeof evaluatePlan> | null;
+  baselineStats: ReturnType<typeof summary>;
+  baselinePlan: Plan;
+}) {
+  const [selectedTerm, setSelectedTerm] = useState(0);
+  const selectedPlan =
+    scenario.forecast.plan.find((t) => t.term === selectedTerm) ??
+    scenario.forecast.plan[0];
+  const selectedProgress = evaluation?.terms.find(
+    (t) => t.term === selectedPlan?.term,
+  );
+  const subjectsByCode = useMemo(
+    () => new Map(data.curriculum.subjects.map((s) => [s.code, s])),
+    [data.curriculum.subjects],
+  );
+  return (
+    <section className="section-block simulated-plan-view">
+      <h2>Simulated Plan</h2>
+      <p className="muted">
+        Saved progress: {baselineStats.completedUnits}/
+        {baselineStats.totalUnits} units ({baselineStats.progress}%). Term
+        progress below is simulated, not earned credit.
+      </p>
+      {selectedPlan && (
+        <div className="simulated-plan-layout">
+          <nav
+            className="simulated-plan-nav"
+            aria-label="Simulated academic terms"
+          >
+            {scenario.forecast.plan.map((t) => (
+              <button
+                type="button"
+                className="term-selector"
+                key={t.term}
+                aria-pressed={selectedPlan.term === t.term}
+                aria-controls="simulated-term-panel"
+                onClick={() => setSelectedTerm(t.term)}
+              >
+                <strong>{termLabel(data.settings, t.term)}</strong>
+                <small>
+                  {evaluation?.terms.find((e) => e.term === t.term)?.units ?? 0}{' '}
+                  units - {t.codes.length} subjects
+                </small>
+              </button>
+            ))}
+          </nav>
+          <article
+            id="simulated-term-panel"
+            className="simulated-subjects"
+            key={selectedPlan.term}
+          >
+            <header className="simulated-subjects-header">
+              <h3>{termLabel(data.settings, selectedPlan.term)}</h3>
+              <span>
+                {selectedProgress?.units ?? 0}/{selectedProgress?.capacity ?? 0}{' '}
+                units
+              </span>
+            </header>
+            <Table>
+              <TableCaption className="sr-only">
+                Subjects in the selected simulated term
+              </TableCaption>
+              <colgroup>
+                <col style={{ width: '22%' }} />
+                <col style={{ width: '55%' }} />
+                <col style={{ width: '9%' }} />
+                <col style={{ width: '14%' }} />
+              </colgroup>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Code</TableHead>
+                  <TableHead>Title</TableHead>
+                  <TableHead>Units</TableHead>
+                  <TableHead>Checks</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {selectedPlan.codes.length ? (
+                  selectedPlan.codes.map((code) => {
+                    const subject = subjectsByCode.get(code)!;
+                    const entry = selectedProgress?.entries.find(
+                      (e) => e.code === code,
+                    );
+                    return (
+                      <TableRow key={code}>
+                        <TableCell>
+                          <CourseCode code={code} />
+                        </TableCell>
+                        <TableCell>{subject.name}</TableCell>
+                        <TableCell>{subject.units}</TableCell>
+                        <TableCell>
+                          {!!entry?.availabilityWarnings?.length && (
+                            <span
+                              className="candidate-reason"
+                              title="Verify alternative-term availability with USC"
+                            >
+                              <TriangleAlert size={14} aria-hidden="true" />
+                              <span className="sr-only">
+                                Verify availability
+                              </span>
+                            </span>
+                          )}
+                          {!!entry?.conditions?.length && (
+                            <span
+                              className="pill conditional"
+                              title="Eligibility requires verification"
+                            >
+                              <span aria-hidden="true">C</span>
+                              <span className="sr-only">
+                                Conditional eligibility
+                              </span>
+                            </span>
+                          )}
+                          {!!entry?.reasons.length && (
+                            <span
+                              className="failed-text"
+                              title="See prerequisite and scheduling details"
+                            >
+                              <span aria-hidden="true">!</span>
+                              <span className="sr-only">
+                                Scheduling conflict
+                              </span>
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                ) : (
+                  <TableRow>
+                    <TableCell colSpan={4}>
+                      No subjects planned for this term.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+            <footer className="term-footer">
+              <p className="muted">
+                {selectedProgress?.projectedCompletedUnits ?? 0} projected
+                completed; {selectedProgress?.remainingUnits ?? 0} remaining -{' '}
+                {selectedProgress?.progress ?? 0}%
+              </p>
+              <Progress
+                value={selectedProgress?.progress ?? 0}
+                aria-label={
+                  'Simulated completion after term ' + (selectedPlan.term + 1)
+                }
+              />
+            </footer>
+            <details>
+              <summary className="text-button">
+                Prerequisite and scheduling details
+              </summary>
+              <ul className="help-list break-words">
+                {selectedPlan.codes.map((code) => {
+                  const subject = subjectsByCode.get(code)!;
+                  const entry = selectedProgress?.entries.find(
+                    (e) => e.code === code,
+                  );
+                  return (
+                    <li key={code}>
+                      <CourseCode code={code} />
+                      <p>
+                        Prerequisites:{' '}
+                        {subject.prerequisites.join(', ') || 'None'}.
+                        Corequisites:{' '}
+                        {subject.corequisites.join(', ') || 'None'}.
+                      </p>
+                      {subject.standing && (
+                        <p>Standing: {subject.standing.text}.</p>
+                      )}
+                      {entry?.reasons.map((reason) => (
+                        <p className="failed-text" key={reason}>
+                          {reason}
+                        </p>
+                      ))}
+                      {entry?.conditions?.map((condition) => (
+                        <p className="candidate-reason" key={condition}>
+                          {condition}
+                        </p>
+                      ))}
+                    </li>
+                  );
+                })}
+              </ul>
+              {selectedProgress?.explanations.map((reason) => (
+                <p className="muted" key={reason}>
+                  {reason}
+                </p>
+              ))}
+            </details>
+          </article>
+        </div>
+      )}
+      {scenario.forecast.plan.length > 0 &&
+        scenario.forecast.plan.every((t) => {
+          const previous = baselinePlan.find((b) => b.term === t.term);
+          return (
+            previous &&
+            t.codes.length === previous.codes.length &&
+            t.codes.every((code) => previous.codes.includes(code))
+          );
+        }) && (
+          <p className="muted">Your semester subjects stay on the same path.</p>
+        )}
+      {!scenario.forecast.plan.length && (
+        <Blank
+          title={
+            scenario.forecast.unresolved.length
+              ? 'No feasible future subjects'
+              : 'No future semesters needed'
+          }
+        >
+          Review the comparison and unresolved subjects above.
+        </Blank>
+      )}
+    </section>
+  );
+});

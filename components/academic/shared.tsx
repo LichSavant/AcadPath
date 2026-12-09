@@ -1,5 +1,5 @@
 'use client';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ArrowRight, BookOpen, Check, Circle } from 'lucide-react';
 import {
   Select,
@@ -20,6 +20,21 @@ import {
   type Subject,
   type RecordData,
 } from '@/lib/academic';
+// The workspace asks before internal navigation; beforeunload covers refresh,
+// logout, and closing the tab. Do not clear a draft when navigation is cancelled.
+export function useUnsavedChanges(dirty: boolean) {
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: Event) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    window.addEventListener('acadpath:before-navigate', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      window.removeEventListener('acadpath:before-navigate', warn);
+    };
+  }, [dirty]);
+}
+
 export const statusLabels: Record<string, string> = {
   completed: 'Completed',
   current: 'Currently taking',
@@ -28,6 +43,7 @@ export const statusLabels: Record<string, string> = {
   dropped: 'Dropped',
   eligible: 'Can take next',
   blocked: 'Blocked',
+  conditional: 'Conditional',
 };
 export const filterOptions = [
   'all',
@@ -35,6 +51,7 @@ export const filterOptions = [
   'current',
   'eligible',
   'blocked',
+  'conditional',
   'remaining',
 ].map((value) => ({
   value,
@@ -196,7 +213,7 @@ export function SubjectCard({
   highlight?: boolean;
   muted?: boolean;
 }) {
-  const state = academicState(subject, data.statuses);
+  const state = academicState(subject, data.statuses, data.standingChecks);
   return (
     <button
       className={
@@ -237,5 +254,73 @@ export function Notice({
     >
       {children}
     </div>
+  );
+}
+
+export function AvailabilityNotice({
+  entries,
+  subjects,
+}: {
+  entries: { code: string; availabilityWarnings?: string[] }[];
+  subjects: Subject[];
+}) {
+  const codes = [
+    ...new Set(
+      entries
+        .filter((entry) => entry.availabilityWarnings?.length)
+        .map((entry) => entry.code),
+    ),
+  ];
+  if (!codes.length) return null;
+  return (
+    <Notice tone="warning">
+      Verify alternative-term availability with USC for {codes.length}{' '}
+      {codes.length === 1 ? 'subject' : 'subjects'}.
+      <details>
+        <summary className="text-button">View affected subjects</summary>
+        <ul className="help-list max-h-48 overflow-y-auto break-words">
+          {codes.map((code) => (
+            <li key={code}>
+              <CourseCode code={code} /> -{' '}
+              {subjects.find((s) => s.code === code)?.name}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </Notice>
+  );
+}
+
+export function TermNavigation({
+  terms,
+  activeTerm,
+  onSelect,
+  label,
+  panelId,
+}: {
+  terms: { term: number; label: string; units: number; subjectCount: number }[];
+  activeTerm: number;
+  onSelect: (term: number) => void;
+  label: string;
+  panelId?: string;
+}) {
+  return (
+    <nav className="planner-term-nav" aria-label={label}>
+      {terms.map((term) => (
+        <button
+          key={term.term}
+          className="term-selector"
+          aria-pressed={activeTerm === term.term}
+          aria-controls={panelId}
+          onClick={() => onSelect(term.term)}
+        >
+          <span className="eyebrow">TERM {term.term + 1}</span>
+          <strong>{term.label}</strong>
+          <small>
+            {term.units} units - {term.subjectCount} subjects
+          </small>
+        </button>
+      ))}
+    </nav>
   );
 }

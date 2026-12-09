@@ -1,5 +1,6 @@
 import {
   STATUSES,
+  standingYear,
   type Curriculum,
   type RecordData,
   type Subject,
@@ -70,7 +71,15 @@ export function validateCurriculum(value: unknown): Curriculum {
     throw new Error('A curriculum needs 1–300 subjects.');
   const subjects: Subject[] = c.subjects.map((raw, i) => {
     const s = object(raw);
-    const semester = number(s.semester, `Row ${i + 1} semester`, 1, 2, true);
+    const semester = number(s.semester, `Row ${i + 1} semester`, 1, 3, true);
+    if (s.standing !== undefined) {
+      const requirement = object(s.standing);
+      if (
+        typeof requirement.text !== 'string' ||
+        standingYear(requirement.text) !== requirement.year
+      )
+        throw new Error('Standing year must match the source requirement.');
+    }
     const offered =
       s.offered === undefined || s.offered === ''
         ? [semester]
@@ -78,7 +87,7 @@ export function validateCurriculum(value: unknown): Curriculum {
           ? s.offered.split(';')
           : s.offered;
     if (!Array.isArray(offered) || !offered.length)
-      throw new Error('Offered semesters must contain 1 and/or 2.');
+      throw new Error('Planning terms must contain 1, 2, and/or 3 (Summer).');
     return {
       code: code(s.code),
       name: string(s.name, `Row ${i + 1} subject name`),
@@ -87,9 +96,30 @@ export function validateCurriculum(value: unknown): Curriculum {
       semester,
       prerequisites: list(s.prerequisites),
       corequisites: list(s.corequisites),
+      ...(s.standing !== undefined
+        ? {
+            standing: {
+              year: number(
+                object(s.standing).year,
+                'Standing year',
+                1,
+                8,
+                true,
+              ),
+              text: string(
+                object(s.standing).text,
+                'Standing requirement',
+                180,
+              ),
+            },
+          }
+        : {}),
+      ...(s.electiveOptions !== undefined
+        ? { electiveOptions: list(s.electiveOptions) }
+        : {}),
       offered: [
         ...new Set(
-          offered.map((v) => number(v, 'Offered semester', 1, 2, true)),
+          offered.map((v) => number(v, 'Offered semester', 1, 3, true)),
         ),
       ],
     };
@@ -231,6 +261,69 @@ export function validateRecord(value: unknown): RecordData {
       throw new Error(`Invalid status for ${c}.`);
   if (!Array.isArray(r.plan) || r.plan.length > 24)
     throw new Error('Plan must have at most 24 terms.');
+  const standingChecks: NonNullable<RecordData['standingChecks']> = {};
+  for (const [subjectCode, raw] of Object.entries(
+    r.standingChecks === undefined ? {} : object(r.standingChecks),
+  )) {
+    const subject = curriculum.subjects.find((s) => s.code === subjectCode);
+    const check = object(raw);
+    if (
+      !subject?.standing ||
+      !['confirmed', 'unmet'].includes(check.state as string)
+    )
+      throw new Error('Invalid standing confirmation for ' + subjectCode);
+    standingChecks[subjectCode] = {
+      state: check.state as 'confirmed' | 'unmet',
+      evidence: string(check.evidence, 'Standing verification note', 500),
+    };
+  }
+  const electiveCredits: NonNullable<RecordData['electiveCredits']> = {};
+  const selected = new Set<string>();
+  for (const [slot, raw] of Object.entries(
+    r.electiveCredits === undefined ? {} : object(r.electiveCredits),
+  )) {
+    const credit = object(raw);
+    const selectedCode = code(credit.code);
+    const subject = curriculum.subjects.find((s) => s.code === slot);
+    if (
+      !subject?.electiveOptions?.includes(selectedCode) ||
+      typeof credit.verified !== 'boolean'
+    )
+      throw new Error('Choose a listed elective option for ' + slot);
+    if (
+      selected.has(selectedCode) ||
+      (codes.has(selectedCode) && selectedCode !== slot)
+    )
+      throw new Error(
+        'An elective course cannot receive duplicate credit: ' + selectedCode,
+      );
+    selected.add(selectedCode);
+    const evidence = credit.verified
+      ? string(credit.evidence, 'Elective credit verification note', 500)
+      : typeof credit.evidence === 'string'
+        ? credit.evidence.trim().slice(0, 500)
+        : '';
+    electiveCredits[slot] = {
+      code: selectedCode,
+      verified: credit.verified,
+      evidence,
+    };
+  }
+  for (const subject of curriculum.subjects) {
+    if (
+      statuses[subject.code] === 'completed' &&
+      subject.electiveOptions?.length &&
+      !electiveCredits[subject.code]?.verified
+    )
+      throw new Error(
+        'Verify the elective course credit before marking ' +
+          subject.code +
+          ' completed.',
+      );
+  }
+  const includeSummer = curriculum.subjects.some(
+    (s) => s.semester === 3 || s.offered.includes(3),
+  );
   const terms = new Set<number>();
   const plan = r.plan.map((raw) => {
     const t = object(raw);
@@ -273,6 +366,8 @@ export function validateRecord(value: unknown): RecordData {
         }
       : {}),
     curriculum,
+    ...(r.standingChecks !== undefined ? { standingChecks } : {}),
+    ...(r.electiveCredits !== undefined ? { electiveCredits } : {}),
     statuses: statuses as RecordData['statuses'],
     plan,
     settings: {
@@ -281,10 +376,25 @@ export function validateRecord(value: unknown): RecordData {
         settings.startSemester,
         'Start semester',
         1,
-        2,
+        includeSummer ? 3 : 2,
         true,
       ),
-      maxUnits: number(settings.maxUnits, 'Maximum units', 1, 40),
+      ...(includeSummer ? { includeSummer: true } : {}),
+      maxUnits:
+        settings.maxUnits === null
+          ? null
+          : number(settings.maxUnits, 'Personal maximum units', 1, 9000),
+      ...(settings.startLevel !== undefined
+        ? {
+            startLevel: number(
+              settings.startLevel,
+              'Starting curriculum year level',
+              1,
+              8,
+              true,
+            ),
+          }
+        : {}),
       assumeCurrentPass: settings.assumeCurrentPass,
     },
   };

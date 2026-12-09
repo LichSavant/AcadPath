@@ -43,6 +43,7 @@ import {
   summary,
   descendants,
   isSetupComplete,
+  periodLabel,
 } from '@/lib/academic';
 import type { ProspectusDraft } from '@/lib/prospectus';
 import { Dashboard, CurriculumMap } from './overview';
@@ -142,12 +143,25 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
-  const navigate = (next: Page) => {
+  const navigate = (next: Page, saved = false) => {
+    if (busy && !saved) return false;
+    if (next !== page && !saved) {
+      const event = new Event('acadpath:before-navigate', { cancelable: true });
+      if (
+        !window.dispatchEvent(event) &&
+        !window.confirm(
+          'You have unsaved changes. Leave this page and discard them?',
+        )
+      )
+        return false;
+    }
+    if (next !== 'review') setPending(null);
     setOpenMobile(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     setPage(next);
     setMessage('');
     history.replaceState(null, '', '#' + next);
+    return true;
   };
   async function save(next: RecordData) {
     setBusy(true);
@@ -195,7 +209,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
       setRevision(0);
       setPending(null);
       setSelected(null);
-      navigate('dashboard');
+      navigate('dashboard', true);
       setMessage('Academic record reset. You can upload a curriculum again.');
       return true;
     } catch (e) {
@@ -383,11 +397,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
               </h1>
             </div>
             {ready && data && (
-              <span className={'source-badge ' + data.curriculum.source}>
-                {data.curriculum.source === 'sample'
-                  ? 'SAMPLE DATA'
-                  : 'IMPORTED CURRICULUM'}
-              </span>
+              <span className="source-badge imported">IMPORTED CURRICULUM</span>
             )}
           </div>
           {error && (
@@ -417,7 +427,11 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
               Retry loading before importing or editing records.
             </Blank>
           ) : (
-            <>
+            <fieldset
+              className="workspace-fields"
+              disabled={busy}
+              aria-label="Academic workspace"
+            >
               {page === 'review' && data && !pending && (
                 <div className="curriculum-actions">
                   <span className="muted">{data.curriculum.name}</span>
@@ -441,7 +455,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                   save={save}
                   busy={busy}
                   onDone={(confirmed) => {
-                    navigate(confirmed ? 'review' : 'dashboard');
+                    navigate(confirmed ? 'review' : 'dashboard', true);
                     setMessage(
                       confirmed
                         ? 'Curriculum confirmed. Mark your subjects next.'
@@ -449,8 +463,8 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                     );
                   }}
                   cancel={() => {
-                    setPending(null);
-                    navigate(data ? 'dashboard' : 'upload');
+                    if (navigate(data ? 'dashboard' : 'upload'))
+                      setPending(null);
                   }}
                 />
               ) : page === 'review' ? (
@@ -538,7 +552,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                   </ol>
                 </section>
               )}
-            </>
+            </fieldset>
           )}
           <footer className="page-footer">
             AcadPath <span>Confirm enrollment with your adviser.</span>
@@ -565,7 +579,13 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
               </SheetHeader>
               <div className="sheet-body">
                 <div className="row drawer-status">
-                  <Pill status={academicState(selected, data.statuses)} />
+                  <Pill
+                    status={academicState(
+                      selected,
+                      data.statuses,
+                      data.standingChecks,
+                    )}
+                  />
                   {downstreamCount > 0 && (
                     <span className="muted">
                       {downstreamCount} downstream subjects
@@ -574,28 +594,83 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                 </div>
                 <h3>Can I take this?</h3>
                 <p>
-                  {academicState(selected, data.statuses) === 'completed'
+                  {academicState(
+                    selected,
+                    data.statuses,
+                    data.standingChecks,
+                  ) === 'completed'
                     ? 'This subject is completed.'
-                    : academicState(selected, data.statuses) === 'current'
+                    : academicState(
+                          selected,
+                          data.statuses,
+                          data.standingChecks,
+                        ) === 'current'
                       ? unlocks.length
                         ? `Pass to unlock ${unlocks.length} ${unlocks.length === 1 ? 'course' : 'courses'}.`
                         : 'Currently taking.'
-                      : eligibility(selected, completedCodes(data.statuses))
-                            .eligible
-                        ? 'Yes. Check semester offerings.'
-                        : 'Complete the requirements below. Corequisites may be taken together.'}
+                      : eligibility(
+                            selected,
+                            completedCodes(data.statuses),
+                            new Set(),
+                            data.standingChecks,
+                          ).state === 'conditional'
+                        ? 'Conditional. Verify the standing requirement before enrollment.'
+                        : eligibility(
+                              selected,
+                              completedCodes(data.statuses),
+                              new Set(),
+                              data.standingChecks,
+                            ).eligible
+                          ? 'Yes. Check semester offerings.'
+                          : 'Complete the requirements below. Corequisites may be taken together.'}
                 </p>
                 <h3>Prerequisites</h3>
                 <RequirementList codes={selected.prerequisites} data={data} />
+                {selected.standing && (
+                  <>
+                    <h3>Standing requirement</h3>
+                    <p>
+                      {selected.standing.text} -{' '}
+                      {data.standingChecks?.[selected.code]?.state ??
+                        'unverified'}
+                    </p>
+                    <p className="muted">
+                      {data.standingChecks?.[selected.code]?.evidence ??
+                        'Verify in Curriculum using your academic record or adviser guidance.'}
+                    </p>
+                  </>
+                )}
+                {selected.electiveOptions?.length ? (
+                  <>
+                    <h3>Elective requirement</h3>
+                    <p>
+                      {data.electiveCredits?.[selected.code]?.code ??
+                        'No option selected'}{' '}
+                      -{' '}
+                      {data.electiveCredits?.[selected.code]?.verified
+                        ? 'Credit verified by student'
+                        : 'Credit unverified'}
+                    </p>
+                    <details>
+                      <summary>
+                        Listed equivalent options (
+                        {selected.electiveOptions.length})
+                      </summary>
+                      <p>{selected.electiveOptions.join(', ')}</p>
+                    </details>
+                  </>
+                ) : null}
                 <h3>Corequisites</h3>
                 <RequirementList codes={selected.corequisites} data={data} />
                 <h3>Unlocks</h3>
                 <DependencyTree subjects={unlocks} onSelect={setSelected} />
                 {!unlocks.length && <p className="muted">No courses.</p>}
-                <h3>Assumed availability</h3>
-                <p>
-                  {selected.offered.map((s) => 'Semester ' + s).join(' and ')}
+                <h3>Selected planning terms</h3>
+                <p className="muted">
+                  Recommended term and planning availability are not confirmed
+                  section offerings.
                 </p>
+                <p>{selected.offered.map(periodLabel).join(' and ')}</p>
               </div>
             </>
           )}

@@ -2,6 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   eligibility,
+  defaultSettings,
+  planningLoad,
+  planningStartLevel,
+  graduationLabel,
+  termInfo,
+  termLabel,
   summary,
   forecast,
   simulate,
@@ -20,7 +26,7 @@ import {
   importCurriculum,
   validateRecord,
 } from '../lib/import.ts';
-import { sampleCurriculum } from '../lib/sample.ts';
+import { sampleCurriculum } from './fixtures/sample.ts';
 const curriculum = () =>
   validateCurriculum({
     name: 'Test degree',
@@ -145,13 +151,18 @@ void test('Current subjects count only with the explicit future-pass assumption'
   assert.ok(forecast(r).unresolved.includes('A'));
   assert.ok(summary(r).blocked.some((s) => s.code === 'B'));
 });
-void test('Offerings can leave an empty term without abandoning later subjects', () => {
+void test('selected planning semesters are advisory and alternative terms require availability verification', () => {
   const r = record();
   r.curriculum.subjects[0].offered = [2];
   const f = forecast(r);
-  assert.ok(!f.plan[0].codes.includes('A'));
-  assert.ok(f.plan[1].codes.includes('A'));
-  assert.equal(planWarnings(r, [{ term: 0, codes: ['A'] }]).length, 1);
+  assert.ok(f.plan[0].codes.includes('A'));
+  assert.deepEqual(planWarnings(r, [{ term: 0, codes: ['A'] }]), []);
+  assert.ok(!f.availabilityWarnings.some((w) => w.startsWith('A:')));
+  assert.ok(
+    evaluatePlan(r, [{ term: 1, codes: ['A'] }]).availabilityWarnings.some(
+      (w) => w.startsWith('A:'),
+    ),
+  );
 });
 void test('Corequisites can be completed or concurrent; generator bundles them', () => {
   const r = record();
@@ -280,7 +291,8 @@ void test('Labeled sample curriculum schedules without conflicts', () => {
 void test('Invalid concurrent subjects cannot unlock a corequisite or later chain', () => {
   const r = record();
   r.curriculum.subjects[0].corequisites = ['C'];
-  r.curriculum.subjects[2].offered = [2];
+  r.curriculum.subjects[2].standing = { year: 2, text: '2ND YEAR STANDING' };
+  r.standingChecks = { C: { state: 'unmet', evidence: 'Requirement not met' } };
   r.plan = [
     { term: 0, codes: ['A', 'C'] },
     { term: 1, codes: ['B'] },
@@ -369,7 +381,7 @@ void test('Profile and curriculum context round-trip; invalid numbers and scenar
   r.curriculum.program = 'BS Computer Science';
   r.curriculum.curriculumYear = 2024;
   assert.deepEqual(validateRecord(r), r);
-  for (const invalid of [[], {}, ' ', null, true]) {
+  for (const invalid of [[], {}, ' ', true]) {
     assert.throws(() =>
       validateRecord({ ...r, settings: { ...r.settings, maxUnits: invalid } }),
     );
@@ -412,5 +424,284 @@ void test('a dropped USC subject earns no credit and can be completed once on a 
     !forecast(r)
       .plan.flatMap((t) => t.codes)
       .includes('A'),
+  );
+});
+
+void test('summer calendars retain chronological order and legacy two-semester offsets', () => {
+  const r = record();
+  r.curriculum.subjects[0].semester = 3;
+  r.curriculum.subjects[0].offered = [3];
+  const valid = validateRecord(r);
+  assert.equal(valid.settings.includeSummer, true);
+  assert.deepEqual(
+    [0, 1, 2, 3].map((t) => termInfo(valid.settings, t)),
+    [
+      { year: 2026, semester: 1 },
+      { year: 2026, semester: 2 },
+      { year: 2026, semester: 3 },
+      { year: 2027, semester: 1 },
+    ],
+  );
+  assert.match(termLabel(valid.settings, 2), /Summer/);
+  const path = forecast(valid);
+  assert.equal(path.plan.find((t) => t.codes.includes('A'))?.term, 2);
+  assert.ok(path.plan.find((t) => t.codes.includes('B'))!.term > 2);
+  assert.deepEqual(planWarnings(valid, path.plan), []);
+  assert.deepEqual(termInfo(record().settings, 2), { year: 2027, semester: 1 });
+});
+void test('standing is structured, unverified plans are conditional, and confirmed unmet standing blocks', () => {
+  const r = record();
+  r.curriculum.subjects[0].standing = { year: 2, text: '2ND YEAR STANDING' };
+  assert.equal(
+    validateRecord(r).curriculum.subjects[0].standing?.text,
+    '2ND YEAR STANDING',
+  );
+  assert.equal(
+    eligibility(r.curriculum.subjects[0], new Set()).state,
+    'conditional',
+  );
+  assert.equal(summary(r).conditional.length, 1);
+  r.plan = [
+    { term: 0, codes: ['A', 'C'] },
+    { term: 1, codes: ['B'] },
+  ];
+  assert.deepEqual(planWarnings(r), []);
+  assert.deepEqual(evaluatePlan(r).conditional, ['A', 'B']);
+  assert.deepEqual(candidateEligibility(r, 'D', 2).conditions, [
+    'Depends on a subject with unverified standing',
+  ]);
+  assert.equal(summary(r).completedUnits, 0);
+  r.standingChecks = {
+    A: { state: 'confirmed', evidence: 'Verified against academic record' },
+  };
+  assert.deepEqual(evaluatePlan(validateRecord(r)).conditional, []);
+  assert.equal(
+    eligibility(
+      r.curriculum.subjects[0],
+      new Set(),
+      new Set(),
+      r.standingChecks,
+    ).state,
+    'eligible',
+  );
+  r.standingChecks.A.state = 'unmet';
+  assert.ok(
+    planWarnings(r).some((w) => w.includes('Standing requirement unmet')),
+  );
+  assert.ok(forecast(r).unresolved.includes('A'));
+  assert.throws(
+    () =>
+      validateRecord({
+        ...r,
+        standingChecks: { A: { state: 'confirmed', evidence: '' } },
+      }),
+    /note/,
+  );
+});
+void test('verified elective credit satisfies one original slot and duplicate or unlisted credits are rejected', () => {
+  const r = record();
+  r.curriculum.subjects[0].electiveOptions = ['OPT 101', 'OPT 102'];
+  r.curriculum.subjects[2].electiveOptions = ['OPT 101', 'OPT 102'];
+  r.statuses.A = 'completed';
+  assert.throws(() => validateRecord(r), /Verify the elective/);
+  r.electiveCredits = { A: { code: 'OPT 101', verified: false, evidence: '' } };
+  assert.throws(() => validateRecord(r), /Verify the elective/);
+  r.electiveCredits.A = {
+    code: 'OPT 101',
+    verified: true,
+    evidence: 'Credit verified for original slot',
+  };
+  const valid = validateRecord(r);
+  assert.equal(summary(valid).totalUnits, 16);
+  assert.equal(summary(valid).completedUnits, 3);
+  assert.equal(valid.curriculum.subjects.length, 4);
+  assert.equal(
+    eligibility(valid.curriculum.subjects[1], new Set(['A'])).eligible,
+    true,
+  );
+  assert.throws(
+    () =>
+      validateRecord({
+        ...r,
+        electiveCredits: {
+          ...r.electiveCredits,
+          C: { code: 'OPT 101', verified: true, evidence: 'Duplicate' },
+        },
+      }),
+    /duplicate credit/,
+  );
+  assert.throws(
+    () =>
+      validateRecord({
+        ...r,
+        electiveCredits: {
+          A: {
+            code: 'UNLISTED',
+            verified: true,
+            evidence: 'Unverified substitution',
+          },
+        },
+      }),
+    /listed elective/,
+  );
+  assert.deepEqual(validateRecord(valid), valid);
+});
+
+void test('prospectus defaults preserve the prescribed sequence and year-specific loads without a fixed cap', () => {
+  const r = record();
+  r.settings = { ...defaultSettings(r.curriculum), startYear: 2030 };
+  assert.equal(r.settings.maxUnits, null);
+  assert.deepEqual(
+    [0, 1, 2].map((t) => planningLoad(r, t)),
+    [6, 4, 6],
+  );
+  const path = projectPath(r);
+  assert.deepEqual(path.plan, [
+    { term: 0, codes: ['A', 'C'] },
+    { term: 1, codes: ['B'] },
+    { term: 2, codes: ['D'] },
+  ]);
+  assert.equal(path.graduation, 2);
+  assert.equal(graduationLabel(r, path.graduation), termLabel(r.settings, 2));
+  assert.deepEqual(evaluatePlan({ ...r, plan: path.plan }).warnings, []);
+  assert.equal(validateRecord(r).settings.maxUnits, null);
+  const smaller = { ...r, settings: { ...r.settings, maxUnits: 3 } };
+  assert.ok(forecast(smaller).unresolved.includes('B'));
+  assert.ok(
+    evaluatePlan({ ...smaller, plan: path.plan }).warnings.some((w) =>
+      w.includes('personal'),
+    ),
+  );
+});
+void test('summer loads and progress anchor use prescribed terms rather than regular-term caps', () => {
+  const r = record();
+  r.curriculum.subjects[1].semester = 3;
+  r.curriculum.subjects[1].offered = [3];
+  r.settings = {
+    ...defaultSettings(r.curriculum),
+    startYear: 2030,
+    startSemester: 3,
+  };
+  r.statuses = { A: 'completed', C: 'completed' };
+  assert.equal(planningStartLevel(r), 1);
+  assert.equal(planningLoad(r, 0), 4);
+  assert.equal(planningLoad(r, 1), 6);
+  assert.deepEqual(forecast(r).plan, [
+    { term: 0, codes: ['B'] },
+    { term: 1, codes: ['D'] },
+  ]);
+  r.statuses = { A: 'failed', C: 'completed', B: 'current' };
+  r.settings.startSemester = 1;
+  assert.equal(planningStartLevel(r), 2);
+  assert.equal(
+    simulate(r, { code: 'B', action: 'fail', term: 0 }).data.settings
+      .startLevel,
+    2,
+  );
+  const path = forecast(r);
+  assert.ok(path.plan[0].codes.includes('A'));
+  assert.ok(!path.plan.flatMap((t) => t.codes).includes('B'));
+  assert.deepEqual(planWarnings(r, path.plan), []);
+  r.settings.startLevel = 1;
+  assert.equal(planningStartLevel(r), 1);
+});
+void test('graduation assumes standing fulfillment without changing actual eligibility or adding a prefix', () => {
+  const r = record();
+  r.settings = { ...defaultSettings(r.curriculum), startYear: 2030 };
+  r.curriculum.subjects[0].standing = { year: 2, text: '2ND YEAR STANDING' };
+  r.standingChecks = { A: { state: 'unmet', evidence: 'Not yet met' } };
+  assert.equal(
+    eligibility(
+      r.curriculum.subjects[0],
+      new Set(),
+      new Set(),
+      r.standingChecks,
+    ).state,
+    'blocked',
+  );
+  assert.ok(forecast(r).unresolved.includes('A'));
+  const projected = projectPath(r);
+  assert.equal(projected.graduation, 2);
+  assert.equal(
+    graduationLabel(r, projected.graduation),
+    termLabel(r.settings, 2),
+  );
+  assert.equal(r.standingChecks.A.state, 'unmet');
+  const before = JSON.stringify(r);
+  const scenario = simulate(r, { code: 'A', action: 'delay', term: 2 });
+  assert.ok(scenario.forecast.graduation !== null);
+  assert.equal(JSON.stringify(r), before);
+});
+
+void test('irregular backlog chains use alternative terms without unnecessary offering delays', () => {
+  const r = record();
+  r.settings = { ...r.settings, maxUnits: 6, startLevel: 2, startSemester: 2 };
+  r.statuses = { A: 'failed', C: 'completed' };
+  r.curriculum.subjects[0].offered = [1];
+  r.curriculum.subjects[1].offered = [2];
+  const path = projectPath(r);
+  assert.deepEqual(path.plan, [
+    { term: 0, codes: ['A'] },
+    { term: 1, codes: ['B'] },
+    { term: 2, codes: ['D'] },
+  ]);
+  assert.equal(path.graduation, 2);
+  assert.deepEqual(planWarnings(r, path.plan), []);
+  assert.ok(path.availabilityWarnings.some((w) => w.startsWith('A:')));
+  assert.equal(path.termDetails[0].actualCompletedUnits, 3);
+  assert.equal(path.termDetails[0].projectedCompletedUnits, 6);
+  assert.ok(
+    path.termDetails[0].explanations.some((e) => e.includes('prerequisite')),
+  );
+});
+void test('backlog priority favors prerequisite chains and genuine capacity conflicts remain explained', () => {
+  const r = record();
+  r.settings.maxUnits = 3;
+  r.statuses = { A: 'failed', C: 'failed' };
+  const path = forecast(r);
+  assert.deepEqual(path.plan[0].codes, ['A']);
+  assert.ok(path.unresolved.includes('B'));
+  const empty = evaluatePlan(r, [{ term: 0, codes: [] }]).terms[0];
+  assert.ok(
+    empty.explanations.some((e) =>
+      e.includes('Eligible subjects remain unplanned'),
+    ),
+  );
+  r.settings.maxUnits = 2;
+  assert.ok(
+    evaluatePlan(r, [{ term: 0, codes: [] }]).terms[0].explanations.some((e) =>
+      e.includes('do not fit'),
+    ),
+  );
+});
+void test('prescribed baseline is dynamic and a same-term prerequisite causes a real projection delay', () => {
+  const r = record();
+  r.settings = { ...defaultSettings(r.curriculum), startYear: 2033 };
+  r.curriculum.subjects[3].year = 1;
+  r.curriculum.subjects[3].semester = 2;
+  const path = projectPath(r);
+  assert.equal(path.prescribedGraduation, 1);
+  assert.equal(path.graduation, 2);
+  assert.ok(
+    path.plan.find((t) => t.codes.includes('B'))!.term <
+      path.plan.find((t) => t.codes.includes('D'))!.term,
+  );
+  assert.equal(graduationLabel(r, path.graduation), termLabel(r.settings, 2));
+  assert.deepEqual(planWarnings(r, path.plan), []);
+});
+
+void test('availability classification compares semesters, not academic years, and keeps prerequisite failures separate', () => {
+  const r = record();
+  r.curriculum.subjects[0].offered = [2];
+  const delayed = evaluatePlan(r, [{ term: 2, codes: ['A'] }]);
+  assert.deepEqual(delayed.availabilityWarnings, []);
+  assert.deepEqual(delayed.warnings, []);
+  const alternative = evaluatePlan(r, [{ term: 1, codes: ['A', 'B'] }]);
+  assert.equal(alternative.availabilityWarnings.length, 1);
+  assert.ok(alternative.availabilityWarnings[0].startsWith('A:'));
+  assert.ok(
+    alternative.warnings.some((warning) =>
+      warning.startsWith('B: Missing prerequisite'),
+    ),
   );
 });

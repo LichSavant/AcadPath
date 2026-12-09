@@ -15,6 +15,8 @@ export type Subject = {
   prerequisites: string[];
   corequisites: string[];
   offered: number[];
+  standing?: { year: number; text: string };
+  electiveOptions?: string[];
 };
 export type Curriculum = {
   name: string;
@@ -27,8 +29,10 @@ export type Curriculum = {
 export type Settings = {
   startYear: number;
   startSemester: number;
-  maxUnits: number;
+  maxUnits: number | null;
+  startLevel?: number;
   assumeCurrentPass: boolean;
+  includeSummer?: boolean;
 };
 export type Plan = { term: number; codes: string[] }[];
 export type RecordData = {
@@ -38,15 +42,53 @@ export type RecordData = {
   statuses: Record<string, Status>;
   plan: Plan;
   settings: Settings;
+  standingChecks?: Record<
+    string,
+    { state: 'confirmed' | 'unmet'; evidence: string }
+  >;
+  electiveCredits?: Record<
+    string,
+    { code: string; verified: boolean; evidence: string }
+  >;
 };
+export function standingYear(text: string): number | null {
+  const match = text
+    .trim()
+    .match(
+      /^(first|second|third|fourth|fifth|sixth|seventh|eighth|[1-8](?:st|nd|rd|th)?)\s+year\s+standing$/i,
+    );
+  if (!match) return null;
+  const words = [
+    'first',
+    'second',
+    'third',
+    'fourth',
+    'fifth',
+    'sixth',
+    'seventh',
+    'eighth',
+  ];
+  return words.includes(match[1].toLowerCase())
+    ? words.indexOf(match[1].toLowerCase()) + 1
+    : Number(match[1][0]);
+}
 export function isSetupComplete(data: RecordData | null): boolean {
   return !!data && data.setupComplete !== false;
 }
-export const defaultSettings = (): Settings => ({
+export const defaultSettings = (curriculum?: Curriculum): Settings => ({
   startYear: new Date().getFullYear(),
-  startSemester: 2,
-  maxUnits: 21,
+  startSemester: curriculum
+    ? ([...curriculum.subjects].sort(
+        (a, b) => a.year - b.year || a.semester - b.semester,
+      )[0]?.semester ?? 1)
+    : 1,
+  maxUnits: null,
   assumeCurrentPass: true,
+  ...(curriculum?.subjects.some(
+    (s) => s.semester === 3 || s.offered.includes(3),
+  )
+    ? { includeSummer: true }
+    : {}),
 });
 export function statusOf(
   statuses: Record<string, Status>,
@@ -58,6 +100,7 @@ export function eligibility(
   subject: Subject,
   completed: Set<string>,
   concurrent = new Set<string>(),
+  standingChecks: RecordData['standingChecks'] = {},
 ) {
   const prerequisites = subject.prerequisites.filter(
     (code) => !completed.has(code),
@@ -65,8 +108,21 @@ export function eligibility(
   const corequisites = subject.corequisites.filter(
     (code) => !completed.has(code) && !concurrent.has(code),
   );
+  const standing = !subject.standing
+    ? 'confirmed'
+    : Object.hasOwn(standingChecks, subject.code)
+      ? standingChecks[subject.code].state
+      : 'unverified';
+  const blocked =
+    prerequisites.length > 0 || corequisites.length > 0 || standing === 'unmet';
   return {
-    eligible: prerequisites.length === 0 && corequisites.length === 0,
+    eligible: !blocked && standing === 'confirmed',
+    state: blocked
+      ? ('blocked' as const)
+      : standing === 'unverified'
+        ? ('conditional' as const)
+        : ('eligible' as const),
+    standing,
     prerequisites,
     corequisites,
   };
@@ -79,12 +135,16 @@ export function completedCodes(statuses: Record<string, Status>) {
 export function academicState(
   subject: Subject,
   statuses: Record<string, Status>,
+  standingChecks: RecordData['standingChecks'] = {},
 ) {
   const status = statusOf(statuses, subject.code);
   if (status === 'completed' || status === 'current') return status;
-  return eligibility(subject, completedCodes(statuses)).eligible
-    ? 'eligible'
-    : 'blocked';
+  return eligibility(
+    subject,
+    completedCodes(statuses),
+    new Set(),
+    standingChecks,
+  ).state;
 }
 export function summary(data: RecordData) {
   const subjects = data.curriculum.subjects;
@@ -95,10 +155,10 @@ export function summary(data: RecordData) {
     (s) => statusOf(data.statuses, s.code) === 'current',
   );
   const eligible = subjects.filter(
-    (s) => academicState(s, data.statuses) === 'eligible',
+    (s) => academicState(s, data.statuses, data.standingChecks) === 'eligible',
   );
   const blocked = subjects.filter(
-    (s) => academicState(s, data.statuses) === 'blocked',
+    (s) => academicState(s, data.statuses, data.standingChecks) === 'blocked',
   );
   const totalUnits = subjects.reduce((n, s) => n + s.units, 0);
   const completedUnits = completed.reduce((n, s) => n + s.units, 0);
@@ -107,6 +167,10 @@ export function summary(data: RecordData) {
     current,
     eligible,
     blocked,
+    conditional: subjects.filter(
+      (s) =>
+        academicState(s, data.statuses, data.standingChecks) === 'conditional',
+    ),
     totalUnits,
     completedUnits,
     remaining: subjects.length - completed.length,
@@ -144,16 +208,119 @@ export function prerequisiteChain(subjects: Subject[], code: string): string[] {
 }
 export function termInfo(settings: Settings, offset: number) {
   const index = settings.startSemester - 1 + offset;
+  const periods = settings.includeSummer ? 3 : 2;
   return {
-    year: settings.startYear + Math.floor(index / 2),
-    semester: (index % 2) + 1,
+    year: settings.startYear + Math.floor(index / periods),
+    semester: (index % periods) + 1,
   };
 }
 export function termLabel(settings: Settings, offset: number) {
   const t = termInfo(settings, offset);
+  if (t.semester === 3) return `Summer ${t.year}-${t.year + 1}`;
   return `${t.semester === 1 ? '1st' : '2nd'} Semester ${t.year}–${t.year + 1}`;
 }
-export type PlanEntry = { code: string; reasons: string[]; eligible: boolean };
+export const periodLabel = (semester: number) =>
+  semester === 3 ? 'Summer' : 'Semester ' + semester;
+// Curriculum position is a planning anchor, never an official standing decision.
+export function planningStartLevel(data: RecordData): number {
+  if (data.settings.startLevel !== undefined) return data.settings.startLevel;
+  const current = data.curriculum.subjects.filter(
+    (s) => data.statuses[s.code] === 'current',
+  );
+  if (current.length) {
+    const latest = [...current].sort(
+      (a, b) => b.year - a.year || b.semester - a.semester,
+    )[0];
+    return (
+      latest.year + (data.settings.startSemester <= latest.semester ? 1 : 0)
+    );
+  }
+  const pending = data.curriculum.subjects.filter(
+    (s) => !futureCompleted(data).has(s.code),
+  );
+  const regular = pending.filter(
+    (s) => !['failed', 'dropped'].includes(statusOf(data.statuses, s.code)),
+  );
+  return Math.min(
+    ...(regular.length ? regular : pending).map((s) => s.year),
+    Math.max(...data.curriculum.subjects.map((s) => s.year)),
+  );
+}
+export function prescribedPosition(data: RecordData, offset: number) {
+  const periods = data.settings.includeSummer ? 3 : 2;
+  const index = data.settings.startSemester - 1 + offset;
+  return {
+    year: planningStartLevel(data) + Math.floor(index / periods),
+    semester: (index % periods) + 1,
+  };
+}
+export function planningLoad(data: RecordData, offset: number): number {
+  if (data.settings.maxUnits !== null) return data.settings.maxUnits;
+  const position = prescribedPosition(data, offset);
+  const matching = data.curriculum.subjects.filter(
+    (s) => s.semester === position.semester,
+  );
+  const exact = matching.filter((s) => s.year === position.year);
+  // Retakes reuse the most recent preceding prescribed load for that term type.
+  const lastYear = Math.max(
+    ...matching.filter((s) => s.year < position.year).map((s) => s.year),
+  );
+  return (
+    exact.length ? exact : matching.filter((s) => s.year === lastYear)
+  ).reduce((units, s) => units + s.units, 0);
+}
+function beforePrescribedTerm(
+  data: RecordData,
+  subject: Subject,
+  offset: number,
+) {
+  const position = prescribedPosition(data, offset);
+  return (
+    subject.year > position.year ||
+    (subject.year === position.year && subject.semester > position.semester)
+  );
+}
+function isBacklogSubject(
+  data: RecordData,
+  subject: Subject,
+  completed: Set<string>,
+  term: number,
+): boolean {
+  const position = prescribedPosition(data, term);
+  return (
+    !completed.has(subject.code) &&
+    (['failed', 'dropped'].includes(statusOf(data.statuses, subject.code)) ||
+      subject.year < position.year ||
+      (subject.year === position.year && subject.semester < position.semester))
+  );
+}
+function hasBacklog(
+  data: RecordData,
+  completed: Set<string>,
+  term: number,
+): boolean {
+  return data.curriculum.subjects.some((s) =>
+    isBacklogSubject(data, s, completed, term),
+  );
+}
+export function prescribedGraduation(data: RecordData): number {
+  const periods = data.settings.includeSummer ? 3 : 2;
+  const start =
+    (planningStartLevel(data) - 1) * periods + data.settings.startSemester - 1;
+  return Math.max(
+    -1,
+    ...data.curriculum.subjects.map(
+      (s) => (s.year - 1) * periods + s.semester - 1 - start,
+    ),
+  );
+}
+export type PlanEntry = {
+  code: string;
+  reasons: string[];
+  eligible: boolean;
+  conditions?: string[];
+  availabilityWarnings?: string[];
+};
 export type TermEvaluation = {
   term: number;
   units: number;
@@ -162,6 +329,10 @@ export type TermEvaluation = {
   completedUnits: number;
   remainingUnits: number;
   progress: number;
+  actualCompletedUnits: number;
+  projectedCompletedUnits: number;
+  capacity: number;
+  explanations: string[];
 };
 export function futureCompleted(data: RecordData) {
   const completed = completedCodes(data.statuses);
@@ -182,12 +353,28 @@ export function evaluatePlan(data: RecordData, plan = data.plan) {
   const totalUnits = subjects.reduce((n, s) => n + s.units, 0);
   const terms: TermEvaluation[] = [];
   const warnings: string[] = [];
+  const availabilityWarnings: string[] = [];
+  const actualCompletedUnits = summary(data).completedUnits;
+  const conditionalCodes = new Set<string>(
+    subjects
+      .filter(
+        (s) =>
+          data.settings.assumeCurrentPass &&
+          data.statuses[s.code] === 'current' &&
+          s.standing &&
+          !data.standingChecks?.[s.code],
+      )
+      .map((s) => s.code),
+  );
   for (const term of [...plan].sort((a, b) => a.term - b.term)) {
+    const priorCompleted = new Set(completed);
+    const irregular = hasBacklog(data, priorCompleted, term.term);
     const units = term.codes.reduce(
       (n, c) => n + (byCode.get(c)?.units ?? 0),
       0,
     );
-    const overLimit = units > data.settings.maxUnits;
+    const limit = planningLoad(data, term.term);
+    const overLimit = units > limit;
     const entries: PlanEntry[] = term.codes.map((code) => {
       const s = byCode.get(code),
         reasons: string[] = [];
@@ -206,15 +393,27 @@ export function evaluatePlan(data: RecordData, plan = data.plan) {
         const missing = s.prerequisites.filter((p) => !completed.has(p));
         if (missing.length)
           reasons.push(`Missing prerequisite: ${missing.join(', ')}`);
-        if (!s.offered.includes(termInfo(data.settings, term.term).semester))
-          reasons.push('Outside the semesters selected for this subject.');
+        if (s.standing && data.standingChecks?.[code]?.state === 'unmet')
+          reasons.push('Standing requirement unmet: ' + s.standing.text);
+
         if (overLimit)
           reasons.push(
-            `Term ${term.term + 1} exceeds ${data.settings.maxUnits} units (${units}).`,
+            `Term ${term.term + 1} exceeds the ${data.settings.maxUnits === null ? 'prescribed' : 'personal'} load of ${limit} units (${units}).`,
           );
       }
       used.add(code);
-      return { code, reasons, eligible: reasons.length === 0 };
+      const availability =
+        s && s.semester !== termInfo(data.settings, term.term).semester
+          ? ['Alternative-term placement: verify actual availability with USC.']
+          : [];
+      for (const warning of availability)
+        availabilityWarnings.push(code + ': ' + warning);
+      return {
+        code,
+        reasons,
+        eligible: reasons.length === 0,
+        availabilityWarnings: availability,
+      };
     });
     // Eliminate invalid concurrent subjects to a fixed point: an unavailable
     // corequisite must never unlock its partner or later prerequisite chains.
@@ -238,7 +437,43 @@ export function evaluatePlan(data: RecordData, plan = data.plan) {
           }
         }
     }
+    // Conditional passes may support a draft pathway, never verified eligibility.
+    const conditions = new Map<string, string[]>();
     for (const entry of entries) {
+      const subject = byCode.get(entry.code);
+      if (
+        entry.eligible &&
+        subject?.standing &&
+        !data.standingChecks?.[entry.code]
+      )
+        conditions.set(entry.code, ['Verify ' + subject.standing.text]);
+    }
+    let conditionalChanged = true;
+    while (conditionalChanged) {
+      conditionalChanged = false;
+      for (const entry of entries) {
+        const subject = byCode.get(entry.code);
+        if (
+          entry.eligible &&
+          subject &&
+          !conditions.has(entry.code) &&
+          [...subject.prerequisites, ...subject.corequisites].some(
+            (c) => conditionalCodes.has(c) || conditions.has(c),
+          )
+        ) {
+          conditions.set(entry.code, [
+            'Depends on a subject with unverified standing',
+          ]);
+          conditionalChanged = true;
+        }
+      }
+    }
+    for (const entry of entries) {
+      const pending = conditions.get(entry.code);
+      if (pending) {
+        (entry as PlanEntry).conditions = pending;
+        conditionalCodes.add(entry.code);
+      }
       if (entry.eligible) completed.add(entry.code);
       for (const reason of entry.reasons)
         warnings.push(`${entry.code}: ${reason}`);
@@ -246,7 +481,109 @@ export function evaluatePlan(data: RecordData, plan = data.plan) {
     const completedUnits = subjects
       .filter((s) => completed.has(s.code))
       .reduce((n, s) => n + s.units, 0);
+    const explanations: string[] = [];
+    if (units < limit || !term.codes.length) {
+      const remaining = subjects.filter((s) => !completed.has(s.code));
+      if (!remaining.length)
+        explanations.push(
+          'All remaining subjects are projected complete; no additional units are needed.',
+        );
+      else if (!limit)
+        explanations.push(
+          'No prescribed capacity for this period. Configure a personal limit only if appropriate.',
+        );
+      else {
+        const blocked = remaining.filter(
+          (s) => !s.prerequisites.every((c) => priorCompleted.has(c)),
+        );
+        if (blocked.length)
+          explanations.push(
+            'Earlier prerequisite passes are still needed: ' +
+              blocked.map((s) => s.code).join(', ') +
+              '.',
+          );
+        if (
+          remaining.some(
+            (s) =>
+              s.standing && data.standingChecks?.[s.code]?.state === 'unmet',
+          )
+        )
+          explanations.push(
+            'Confirmed-unmet standing requirements block some remaining subjects.',
+          );
+        if (
+          remaining.some(
+            (s) =>
+              data.statuses[s.code] === 'current' &&
+              !data.settings.assumeCurrentPass,
+          )
+        )
+          explanations.push(
+            'Resolve current subject outcomes before planning their completion or retakes.',
+          );
+        const fitting = remaining
+          .filter((s) => !beforePrescribedTerm(data, s, term.term) || irregular)
+          .filter(
+            (s) =>
+              s.prerequisites.every((c) => priorCompleted.has(c)) &&
+              !(
+                s.standing && data.standingChecks?.[s.code]?.state === 'unmet'
+              ) &&
+              data.statuses[s.code] !== 'current',
+          );
+        if (
+          fitting.some((s) => {
+            const bundle = new Set<string>();
+            const collect = (code: string) => {
+              if (completed.has(code) || bundle.has(code)) return;
+              bundle.add(code);
+              for (const co of byCode.get(code)?.corequisites ?? [])
+                collect(co);
+            };
+            collect(s.code);
+            return (
+              [...bundle].reduce(
+                (sum, code) => sum + (byCode.get(code)?.units ?? 0),
+                0,
+              ) >
+              limit - units
+            );
+          })
+        )
+          explanations.push(
+            'Remaining subjects or corequisite bundles do not fit the unused ' +
+              Math.max(0, limit - units) +
+              ' units.',
+          );
+        if (
+          !irregular &&
+          remaining.some((s) => beforePrescribedTerm(data, s, term.term))
+        )
+          explanations.push(
+            'Later prescribed subjects remain in their curriculum sequence.',
+          );
+        if (
+          fitting.some(
+            (s) =>
+              s.units <= limit - units &&
+              eligibility(s, priorCompleted, new Set(), data.standingChecks)
+                .state !== 'blocked',
+          )
+        )
+          explanations.push(
+            'Eligible subjects remain unplanned or placed in later terms; review their saved placements.',
+          );
+        if (!explanations.length)
+          explanations.push(
+            'Review concurrent corequisite bundles and later saved placements for the remaining subjects.',
+          );
+      }
+    }
     terms.push({
+      actualCompletedUnits,
+      projectedCompletedUnits: completedUnits,
+      capacity: limit,
+      explanations,
       term: term.term,
       units,
       entries,
@@ -264,6 +601,8 @@ export function evaluatePlan(data: RecordData, plan = data.plan) {
   return {
     terms,
     warnings,
+    availabilityWarnings,
+    conditional: [...conditionalCodes],
     unresolved,
     graduation:
       warnings.length || unresolved.length
@@ -305,6 +644,8 @@ export function candidateEligibility(
       code,
       eligible: false,
       reasons: ['Choose a valid subject and term.'],
+      conditions: [],
+      availabilityWarnings: [],
     }
   );
 }
@@ -313,6 +654,7 @@ export function matchesSubject(
   statuses: Record<string, Status>,
   search: string,
   filter: string,
+  standingChecks: RecordData['standingChecks'] = {},
 ) {
   return (
     (subject.code + ' ' + subject.name)
@@ -321,7 +663,7 @@ export function matchesSubject(
     (filter === 'all' ||
       (filter === 'remaining'
         ? statusOf(statuses, subject.code) !== 'completed'
-        : academicState(subject, statuses) === filter))
+        : academicState(subject, statuses, standingChecks) === filter))
   );
 }
 export function prerequisiteEdges(subjects: Subject[], root: string) {
@@ -349,18 +691,23 @@ export function forecast(
   );
   const ordered = [...subjects].sort(
     (a, b) =>
-      impact.get(b.code)! - impact.get(a.code)! ||
       a.year - b.year ||
       a.semester - b.semester ||
+      impact.get(b.code)! - impact.get(a.code)! ||
       a.code.localeCompare(b.code),
   );
   for (let term = 0; term < 24 && completed.size < subjects.length; term++) {
     const chosen = new Set<string>();
     let units = 0;
-    const semester = termInfo(data.settings, term).semester;
+    const irregular = hasBacklog(data, completed, term);
     const candidates = [...ordered].sort(
       (a, b) =>
-        Number(pinned[b.code] === term) - Number(pinned[a.code] === term),
+        Number(pinned[b.code] === term) - Number(pinned[a.code] === term) ||
+        (irregular
+          ? Number(isBacklogSubject(data, b, completed, term)) -
+              Number(isBacklogSubject(data, a, completed, term)) ||
+            impact.get(b.code)! - impact.get(a.code)!
+          : 0),
     );
     for (const s of candidates) {
       if (completed.has(s.code) || chosen.has(s.code)) continue;
@@ -379,14 +726,17 @@ export function forecast(
       collect(s.code);
       const bundleSubjects = [...bundle].map((c) => byCode.get(c)!);
       const cost = bundleSubjects.reduce((n, s) => n + s.units, 0);
-      if (invalid || units + cost > data.settings.maxUnits) continue;
+      if (invalid || units + cost > planningLoad(data, term)) continue;
       if (
         bundleSubjects.some(
           (s) =>
             statusOf(data.statuses, s.code) === 'current' ||
+            (!irregular &&
+              pinned[s.code] === undefined &&
+              beforePrescribedTerm(data, s, term)) ||
             (notBefore[s.code] ?? 0) > term ||
             (pinned[s.code] !== undefined && pinned[s.code] !== term) ||
-            !s.offered.includes(semester) ||
+            (s.standing && data.standingChecks?.[s.code]?.state === 'unmet') ||
             !s.prerequisites.every((p) => completed.has(p)),
         )
       )
@@ -401,22 +751,39 @@ export function forecast(
   const unresolved = subjects
     .filter((s) => !completed.has(s.code))
     .map((s) => s.code);
+  const evaluation = evaluatePlan(data, plan);
   return {
     plan,
+    prescribedGraduation: prescribedGraduation(data),
+    availabilityWarnings: evaluation.availabilityWarnings,
+    termDetails: evaluation.terms,
+    conditional: evaluation.conditional,
     unresolved,
     graduation: unresolved.length ? null : plan.length ? plan.at(-1)!.term : -1,
+  };
+}
+function projectionRecord(data: RecordData): RecordData {
+  return {
+    ...data,
+    standingChecks: Object.fromEntries(
+      Object.entries(data.standingChecks ?? {}).filter(
+        ([, check]) => check.state === 'confirmed',
+      ),
+    ),
   };
 }
 export function projectPath(data: RecordData) {
   const pinned = Object.fromEntries(
     data.plan.flatMap((t) => t.codes.map((c) => [c, t.term])),
   );
-  const result = forecast(data, {}, pinned);
+  const projected = projectionRecord(data);
+  const result = forecast(projected, {}, pinned);
   const warnings = planWarnings(data);
+  const projectionWarnings = planWarnings(projected);
   return {
     ...result,
     warnings,
-    graduation: warnings.length ? null : result.graduation,
+    graduation: projectionWarnings.length ? null : result.graduation,
   };
 }
 export function graduationLabel(data: RecordData, graduation: number | null) {
@@ -440,6 +807,8 @@ export function simulate(data: RecordData, scenario: Scenario) {
   )
     throw new Error('Choose a future term from 1 to 24.');
   const copy: RecordData = structuredClone(data);
+  // A hypothetical grade change must not move the student's planning anchor.
+  copy.settings.startLevel = planningStartLevel(data);
   const subject = copy.curriculum.subjects.find(
     (s) => s.code === scenario.code,
   );
@@ -504,7 +873,7 @@ export function simulate(data: RecordData, scenario: Scenario) {
     // feasible offering strictly after the removed placement.
     delays[scenario.code] = original + 1;
   }
-  const result = forecast(copy, delays, pinned);
+  const result = forecast(projectionRecord(copy), delays, pinned);
   copy.plan = result.plan;
   return { data: copy, summary: summary(copy), forecast: result, affected };
 }

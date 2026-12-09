@@ -285,11 +285,6 @@ small {
   white-space: nowrap;
   color: #637468;
 }
-.source-badge.sample {
-  color: #79651d;
-  background: #fff9e6;
-  border-color: #e9d99c;
-}
 .page-footer {
   display: flex;
   justify-content: space-between;
@@ -2160,4 +2155,36 @@ label > input,
     margin-bottom: .25rem;
     font-size: .8rem;
   }
+}
+
+/* Keep the existing page layout while locking edits during an atomic save. */
+.workspace-fields {
+  display: contents;
+}
+
+.pill.conditional { color: #79651d; background: #fff9e6; border-color: #e9d99c; }
+
+/* Dense What If term view; the Planner's navigation and other tables are unchanged. */
+.simulated-plan-view { display: grid; gap: var(--space-3); }
+.simulated-plan-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); gap: var(--space-3); align-items: start; }
+.simulated-plan-nav { display: flex; flex-direction: column; gap: 4px; max-height: 32rem; overflow-y: auto; overflow-x: hidden; min-width: 0; }
+.simulated-plan-nav .term-selector { flex: none; width: 100%; min-width: 0; padding: 8px 10px; gap: 2px; border: 1px solid var(--border); border-radius: 6px; overflow-wrap: anywhere; }
+.simulated-subjects { min-width: 0; border: 1px solid var(--border); border-radius: 6px; }
+.simulated-subjects-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; padding: 8px 10px; }
+.simulated-subjects-header h3 { font-size: 14px; }
+.simulated-subjects-header > span { font-size: 12px; color: var(--muted-foreground); }
+.simulated-subjects [data-slot='table-container'] { overflow-x: visible; }
+.simulated-subjects table { table-layout: fixed; width: 100%; }
+.simulated-subjects [data-slot='table'] th, .simulated-subjects [data-slot='table'] td { padding: 6px 8px; height: auto; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+.simulated-subjects .course-code { padding: 2px 4px; font-size: 12px; }
+.simulated-subjects [data-slot='table'] td { font-size: 13px; }
+.simulated-subjects td:last-child > span { display: inline-flex; vertical-align: middle; margin: 1px; }
+.simulated-subjects .pill { padding: 1px 4px; font-size: 11px; }
+.simulated-subjects .term-footer { display: grid; gap: 6px; margin: 0; padding: 8px 10px; }
+.simulated-subjects > details { padding: 8px 10px; }
+@media (max-width: 640px) {
+  .simulated-plan-layout { grid-template-columns: minmax(0, 1fr); }
+  .simulated-plan-nav { max-height: 12rem; }
+  .simulated-plan-nav .term-selector { min-height: 44px; }
+  .simulated-subjects [data-slot='table'] th, .simulated-subjects [data-slot='table'] td { padding: 6px 5px; }
 }

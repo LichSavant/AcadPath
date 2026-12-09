@@ -55,6 +55,10 @@ export default async function Home() {
           <span>03</span>
           <p>Plan what comes next</p>
         </div>
+        <p className="muted">
+          Planning support only. Confirm your curriculum and enrollment with
+          your USC adviser.
+        </p>
       </aside>
     </main>
   );

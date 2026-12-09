@@ -5,6 +5,7 @@ import {
   confirmProspectus,
   layoutText,
   reviewIssues,
+  totalDiscrepancies,
   validateProspectusFile,
 } from '../lib/prospectus.ts';
 import { validateRecord } from '../lib/import.ts';
@@ -195,16 +196,23 @@ void test('explicit semester totals expose missing course credit', () => {
   d.rows[2].units = '5';
   assert.equal(confirmProspectus(d).subjects[2].units, 5);
 });
-void test('alternative and standing requirements remain visible and block confirmation', () => {
-  for (const rule of ['TEST 101 or TEST 102', 'Third year standing']) {
-    const d = parseProspectusText(
-      source.replace('TEST 101 and TEST 102', rule),
-      'test.pdf',
-      'pdf-text',
-    );
-    assert.equal(d.rows[2].prerequisites, rule);
-    assert.throws(() => confirmProspectus(d));
-  }
+void test('unsupported alternatives block confirmation while structured standing remains valid and unverified', () => {
+  const alternative = parseProspectusText(
+    source.replace('TEST 101 and TEST 102', 'TEST 101 or TEST 102'),
+    'test.pdf',
+    'pdf-text',
+  );
+  assert.throws(() => confirmProspectus(alternative));
+  const standing = parseProspectusText(
+    source.replace('TEST 101 and TEST 102', 'Third year standing'),
+    'test.pdf',
+    'pdf-text',
+  );
+  assert.deepEqual(confirmProspectus(standing).subjects[2].standing, {
+    year: 3,
+    text: 'Third year standing',
+  });
+  assert.deepEqual(confirmProspectus(standing).subjects[2].prerequisites, []);
 });
 void test('page evidence, explicit offerings and program metadata survive confirmation', () => {
   const d = parseProspectusText(
@@ -358,13 +366,96 @@ void test('split hours header preserves credit and flags combined requirements a
   );
   assert.equal(d.rows[0].units, '3');
   assert.equal(d.rows[1].units, '(3)');
-  assert.equal(d.rows[2].semester, '');
-  assert.ok(
-    reviewIssues(d.rows[2], d.rows).some((m) => m.includes('USC confirms')),
-  );
-  assert.match(
-    d.rows[2].prerequisites,
-    /Verify prerequisite or corequisite.*standing/i,
-  );
+  assert.equal(d.rows[2].semester, '3');
+  assert.equal(d.rows[2].standing, '4th Year Standing');
+  assert.equal(d.rows[2].prerequisites, '');
   assert.throws(() => confirmProspectus(d), /unresolved credit values/);
+});
+
+void test('USC Course/Requisite tables preserve letter codes, wrapped cells, labelled requirements and printed totals', () => {
+  const tokens: {
+    text: string;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }[] = [];
+  const line = (y: number, cells: string[]) => {
+    for (const [i, text] of cells.entries()) {
+      if (text)
+        tokens.push({
+          text,
+          x: [10, 100, 300, 350][i],
+          y,
+          width: 30,
+          height: 8,
+        });
+    }
+  };
+  line(0, ['BACHELOR OF SCIENCE']);
+  line(12, ['IN COMPUTER SCIENCE']);
+  line(24, ['Effective Year: 2023 | Year Level 1']);
+  line(36, ['1ST Semester']);
+  const header = ['Course', 'Course Description', 'Units', 'Requisite'];
+  line(48, header);
+  line(60, ['CIS 1101', 'PROGRAMMING I', '3.0', '']);
+  line(72, ['GE-MMW', 'MATHEMATICS IN THE MODERN WORLD', '3.0', '']);
+  line(84, [
+    'CIS 1202',
+    'WEB DEVELOPMENT',
+    '3.0',
+    'PREREQUISITE CIS 1101; COREQUISITE LAB',
+  ]);
+  line(96, ['', 'I', '', '1202']);
+  line(108, ['LAB 1202', 'LABORATORY', '1.0', '']);
+  line(120, ['Total Units: 10.0']);
+  line(132, ['2ND Semester']);
+  line(144, header);
+  line(156, ['CS ELEC', 'CS ELECTIVE', '3.0', '2ND YEAR STANDING']);
+  line(168, ['Total Units: 3.0']);
+  line(180, ['Summer']);
+  line(192, header);
+  line(204, [
+    'CIS 2104',
+    'INFORMATION MANAGEMENT II',
+    '3.0',
+    'PREREQUISITE CIS 1101',
+  ]);
+  line(216, ['Total Units: 3.0']);
+  const draft = parseProspectusText(
+    layoutText(tokens) +
+      '\n\f\nBS Computer Science | Effective Year 2023 | Reformatted from supplied prospectus\t2',
+    'usc-check.pdf',
+    'pdf-text',
+  );
+  assert.equal(draft.program, 'BACHELOR OF SCIENCE IN COMPUTER SCIENCE');
+  assert.equal(draft.curriculumYear, 2023);
+  assert.equal(draft.rows.length, 6);
+  assert.equal(
+    draft.rows.reduce((sum, row) => sum + Number(row.units), 0),
+    16,
+  );
+  assert.ok(draft.rows.every((row) => row.year === '1'));
+  assert.equal(draft.rows[2].name, 'WEB DEVELOPMENT I');
+  assert.equal(draft.rows[2].prerequisites, 'CIS 1101');
+  assert.equal(draft.rows[2].corequisites, 'LAB 1202');
+  assert.equal(draft.rows[4].code, 'CS ELEC');
+  assert.equal(draft.rows[4].standing, '2ND YEAR STANDING');
+  assert.deepEqual(reviewIssues(draft.rows[4], draft.rows), []);
+  assert.equal(draft.rows[5].semester, '3');
+  assert.equal(draft.rows[5].summer, true);
+  assert.equal(draft.printedTotals?.length, 3);
+  assert.deepEqual(totalDiscrepancies(draft), []);
+  assert.equal(confirmProspectus(draft).subjects.length, 6);
+  for (const label of ['Course Code', 'Subject Code']) {
+    const alternate = parseProspectusText(
+      'First Year First Semester\n' +
+        label +
+        '\tCourse Description\tUnits\tRequisite\nGE-MMW\tMathematics\t3\t',
+      'header.pdf',
+      'pdf-text',
+    );
+    assert.equal(alternate.rows[0].code, 'GE-MMW');
+    assert.equal(alternate.rows[0].name, 'Mathematics');
+  }
 });

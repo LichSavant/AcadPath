@@ -1,5 +1,5 @@
 import { validateCurriculum } from './import.ts';
-import type { Curriculum } from './academic.ts';
+import { standingYear, type Curriculum } from './academic.ts';
 
 export type DraftRow = {
   id: string;
@@ -13,6 +13,8 @@ export type DraftRow = {
   page?: number;
   summer?: boolean;
   offered?: string;
+  standing?: string;
+  electiveOptions?: string[];
   evidence: string;
 };
 export type ProspectusDraft = {
@@ -198,7 +200,9 @@ export function layoutText(tokens: TextToken[]): string {
     .map((line) => {
       const sorted = line.tokens.sort((a, b) => a.x - b.x);
       if (
-        sorted.some((t) => /^(?:course |subject )?code$/i.test(t.text)) &&
+        sorted.some((t) =>
+          /^(?:(?:course |subject )?code|course)$/i.test(t.text),
+        ) &&
         sorted.some((t) => /units?|credits?/i.test(t.text)) &&
         sorted.some((t) =>
           /^(?:(?:course|subject) )?(description|subject|title)$/i.test(t.text),
@@ -269,12 +273,16 @@ export function parseProspectusText(
   const printedTotals: NonNullable<ProspectusDraft['printedTotals']> = [];
   let continuationAllowed = false;
   const rows: DraftRow[] = [];
+  const labelledRequisites = new Set<string>();
   let page = 1;
   let hoursHeader = false;
   let hoursTable = false;
   for (const original of text.split(/\r?\n/)) {
     if (original === '\f') {
       page++;
+      headers = [];
+      hoursHeader = false;
+      hoursTable = false;
       continuationAllowed = false;
       continue;
     }
@@ -321,7 +329,7 @@ export function parseProspectusText(
       continue;
     }
     const yearMatch = line.match(
-      /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|[1-8](?:st|nd|rd|th)?)\s+year\b|\byear\s+([1-8])\b/i,
+      /\b(first|second|third|fourth|fifth|sixth|seventh|eighth|[1-8](?:st|nd|rd|th)?)\s+year\b|\byear\s+(?:level\s+)?([1-8])\b/i,
     );
     const semMatch = line.match(
       /\b(first|second|1st|2nd|[12])\s+sem(?:ester)?\b|\bsem(?:ester)?\s+([12])\b/i,
@@ -338,7 +346,7 @@ export function parseProspectusText(
       ) &&
       !cells.slice(1).some((c) => /^\d+(?:\.\d+)?$/.test(c))
     ) {
-      semester = '';
+      semester = '3';
       summer = true;
       continue;
     }
@@ -349,7 +357,7 @@ export function parseProspectusText(
     if ((yearMatch || semMatch) && heading) continue;
 
     if (
-      /\b(code|course no\.?|subject no\.?)\b/i.test(line) &&
+      /\b(code|course(?: no\.?)?|subject no\.?)\b/i.test(line) &&
       /\b(subject|description|title)\b/i.test(line) &&
       /units?|credits?/i.test(line)
     ) {
@@ -358,19 +366,23 @@ export function parseProspectusText(
           ? 'prerequisites'
           : /co.?req/i.test(c)
             ? 'corequisites'
-            : /code|course no|subject no/i.test(c)
-              ? 'code'
-              : /offered|availability/i.test(c)
-                ? 'offered'
-                : /^(?:(?:academic|credit) )?(?:units?|credits?)$/i.test(c)
-                  ? 'units'
-                  : /semester|^sem$/i.test(c)
-                    ? 'semester'
-                    : /year/i.test(c)
-                      ? 'year'
-                      : /subject|description|title/i.test(c)
-                        ? 'name'
-                        : '',
+            : /^requisites?$/i.test(c)
+              ? 'requisite'
+              : /^(?:(?:course|subject) code|code|course(?: no\.?)?|subject no\.?)$/i.test(
+                    c,
+                  )
+                ? 'code'
+                : /offered|availability/i.test(c)
+                  ? 'offered'
+                  : /^(?:(?:academic|credit) )?(?:units?|credits?)$/i.test(c)
+                    ? 'units'
+                    : /semester|^sem$/i.test(c)
+                      ? 'semester'
+                      : /year/i.test(c)
+                        ? 'year'
+                        : /subject|description|title/i.test(c)
+                          ? 'name'
+                          : '',
       );
       const total = cells.findIndex((c) =>
         /total.*(?:units?|credits?)|(?:units?|credits?).*total/i.test(c),
@@ -386,8 +398,8 @@ export function parseProspectusText(
     );
     if (
       printed &&
-      printed[1] &&
-      ((year && semester) || /curriculum|grand/i.test(printed[1]))
+      ((year && (semester || summer)) ||
+        /curriculum|grand/i.test(printed[1] ?? ''))
     ) {
       const entire = /curriculum|grand/i.test(printed[1] ?? '');
       printedTotals.push({
@@ -411,12 +423,16 @@ export function parseProspectusText(
       cells.every(
         (cell, i) =>
           !cell ||
-          ['name', 'prerequisites', 'corequisites'].includes(headers[i]),
+          ['name', 'prerequisites', 'corequisites', 'requisite'].includes(
+            headers[i],
+          ),
       )
     ) {
       for (const [i, cell] of cells.entries()) {
         if (!cell) continue;
-        const key = headers[i] as 'name' | 'prerequisites' | 'corequisites';
+        const key = (
+          headers[i] === 'requisite' ? 'prerequisites' : headers[i]
+        ) as 'name' | 'prerequisites' | 'corequisites';
         const combined = (previous[key] + ' ' + cell).trim();
         previous[key] = key === 'name' ? combined : emptyRequirement(combined);
       }
@@ -464,9 +480,12 @@ export function parseProspectusText(
       for (let i = 0; i < headers.length; i++) {
         const key = headers[i] as keyof Omit<
           DraftRow,
-          'id' | 'evidence' | 'page' | 'summer'
+          'id' | 'evidence' | 'page' | 'summer' | 'electiveOptions'
         >;
-        if (headers[i] === 'requirements') {
+        if (headers[i] === 'requisite') {
+          row.prerequisites = cells[i];
+          labelledRequisites.add(row.id);
+        } else if (headers[i] === 'requirements') {
           const raw = cells[i];
           row.prerequisites = emptyRequirement(raw)
             ? 'Verify prerequisite or corequisite: ' + raw
@@ -511,15 +530,98 @@ export function parseProspectusText(
         'This prospectus exceeds 300 subjects. Split it into one curriculum.',
       );
   }
+  // Resolve explicitly labelled requirements only after wrapped cells have been
+  // joined. A generic Requisite column alone cannot establish requirement type.
+  for (const row of rows) {
+    row.prerequisites = row.prerequisites
+      .split(';')
+      .filter((part) => {
+        const value = part
+          .trim()
+          .replace(/^Verify prerequisite or corequisite:\s*/i, '');
+        if (standingYear(value) !== null && !row.standing) {
+          row.standing = value;
+          return false;
+        }
+        return true;
+      })
+      .join(';');
+    if (!labelledRequisites.has(row.id) || !row.prerequisites) continue;
+    const parts = row.prerequisites.split(
+      /\b(pre-?requisite|co-?requisite)\s*:?\s*/i,
+    );
+    if (standingYear(row.prerequisites) !== null) {
+      row.standing = row.prerequisites;
+      row.prerequisites = '';
+      continue;
+    }
+    if (parts.length < 3 || parts[0].trim()) {
+      row.prerequisites =
+        'Verify prerequisite or corequisite: ' + row.prerequisites;
+      continue;
+    }
+    const prerequisites: string[] = [],
+      corequisites: string[] = [];
+    for (let i = 1; i < parts.length; i += 2) {
+      const value = parts[i + 1].replace(/^[;\s]+|[;\s]+$/g, '');
+      if (standingYear(value) !== null) {
+        row.standing = value;
+        continue;
+      }
+      (parts[i].toLowerCase().startsWith('co')
+        ? corequisites
+        : prerequisites
+      ).push(value || 'Verify missing requirement against source');
+    }
+    row.prerequisites = prerequisites.join(';');
+    row.corequisites = corequisites.join(';');
+  }
+  // Appendix references describe choices for a slot, never extra subjects.
+  const options = new Map<string, string>();
+  let slot = '';
+  for (const line of text.split(/\r?\n/)) {
+    const heading = line
+      .trim()
+      .match(/^\[[A-Z]\d+\]\s+([A-Z][A-Z0-9 _.:-]{0,29})$/i);
+    if (heading) {
+      slot = heading[1].toUpperCase();
+      options.set(slot, '');
+      continue;
+    }
+    if (/effective year|reformatted from|^\f/i.test(line)) {
+      slot = '';
+      continue;
+    }
+    if (slot) options.set(slot, (options.get(slot) ?? '') + ' ' + line.trim());
+  }
+  for (const row of rows) {
+    const listed = options
+      .get(row.code)
+      ?.trim()
+      .split(',')
+      .map((v) => v.trim().replace(/\s+/g, ' ').toUpperCase());
+    if (
+      listed?.length &&
+      listed.every((v) => /^[A-Z][A-Z0-9 _.:-]{0,29}$/.test(v))
+    )
+      row.electiveOptions = [...new Set(listed)];
+  }
   return {
     name: filename.replace(/\.[^.]+$/, ''),
     filename,
-    program: text
-      .match(/^\s*(?:academic )?program\s*:\s*([^\r\n\t]{1,120})$/im)?.[1]
-      ?.trim(),
+    program:
+      text
+        .match(/^\s*(?:academic )?program\s*:\s*([^\r\n\t]{1,120})$/im)?.[1]
+        ?.trim() ??
+      text
+        .match(/^\s*(BACHELOR OF [^\r\n]+(?:\r?\nIN [^\r\n]+)?)/im)?.[1]
+        ?.replace(/\s+/g, ' ')
+        .trim(),
     curriculumYear:
       Number(
-        text.match(/^\s*curriculum year\s*:\s*((?:19|20)\d{2})\s*$/im)?.[1],
+        text.match(
+          /^\s*(?:curriculum|effective) year\s*:\s*((?:19|20)\d{2})(?:\s*\||\s*$)/im,
+        )?.[1],
       ) || undefined,
     method,
     text,
@@ -536,7 +638,10 @@ export function totalDiscrepancies(draft: ProspectusDraft) {
     const units = rows.reduce((sum, r) => sum + Number(r.units), 0);
 
     const scope = total.year
-      ? 'Year ' + total.year + ', semester ' + total.semester
+      ? 'Year ' +
+        total.year +
+        ', ' +
+        (total.semester ? 'semester ' + total.semester : 'summer')
       : 'Curriculum';
     if (rows.some((r) => !r.units.trim() || !Number.isFinite(Number(r.units))))
       return [
@@ -575,12 +680,10 @@ export function reviewIssues(row: DraftRow, rows: DraftRow[]): string[] {
   )
     issues.push('Check academic units (0 to 30).');
   if (!/^[1-8]$/.test(row.year)) issues.push('Select year 1 to 8.');
-  if (!/^[12]$/.test(row.semester))
-    issues.push(
-      row.summer
-        ? 'Summer term in source. Only select a regular semester if USC confirms an alternative.'
-        : 'Select semester 1 or 2.',
-    );
+  if (!/^[123]$/.test(row.semester))
+    issues.push('Select semester 1, semester 2, or Summer.');
+  if (row.standing && standingYear(row.standing) === null)
+    issues.push('Verify the year-standing requirement against source.');
   for (const requirement of [row.prerequisites, row.corequisites]
     .flatMap((s) => s.split(';'))
     .map(normalize)
@@ -608,6 +711,15 @@ export function confirmProspectus(draft: ProspectusDraft): Curriculum {
       offered: r.offered,
       prerequisites: r.prerequisites.replace(/\s+/g, ' '),
       corequisites: r.corequisites.replace(/\s+/g, ' '),
+      ...(r.standing
+        ? {
+            standing: {
+              year: standingYear(r.standing),
+              text: r.standing.trim(),
+            },
+          }
+        : {}),
+      ...(r.electiveOptions ? { electiveOptions: r.electiveOptions } : {}),
     })),
   });
 }

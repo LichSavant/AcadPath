@@ -22,6 +22,7 @@ import {
   projectPath,
   graduationLabel,
   termLabel,
+  periodLabel,
   descendants,
   statusOf,
   matchesSubject,
@@ -145,6 +146,12 @@ export function Dashboard({
           </div>
         </dl>
       </section>
+      {stats.conditional.length > 0 && (
+        <Notice tone="warning">
+          {stats.conditional.length} subjects have conditional eligibility.
+          Verify their standing requirements in Curriculum before enrollment.
+        </Notice>
+      )}
       {path.warnings.length > 0 && (
         <Notice tone="warning">
           Saved plan has conflicts.{' '}
@@ -378,7 +385,9 @@ export function Dashboard({
         </div>
       </div>
       <p className="muted estimate-note">
-        Estimates assume future passes and your planner settings.
+        Estimates follow your prospectus loads and planner settings, assuming
+        future passes and fulfillment of standing requirements. Eligibility must
+        be verified separately.
       </p>
     </div>
   );
@@ -418,7 +427,7 @@ export function CurriculumMap({
     (a, b) => a - b,
   );
   const shown = data.curriculum.subjects.filter((s) =>
-    matchesSubject(s, data.statuses, search, filter),
+    matchesSubject(s, data.statuses, search, filter, data.standingChecks),
   );
   return (
     <div className="stack">
@@ -449,11 +458,16 @@ export function CurriculumMap({
         />
       </div>
       <div className="legend">
-        {['completed', 'current', 'eligible', 'blocked', 'remaining'].map(
-          (s) => (
-            <Pill key={s} status={s} />
-          ),
-        )}
+        {[
+          'completed',
+          'current',
+          'eligible',
+          'conditional',
+          'blocked',
+          'remaining',
+        ].map((s) => (
+          <Pill key={s} status={s} />
+        ))}
       </div>
       {focus && (
         <Notice>
@@ -499,12 +513,16 @@ export function CurriculumMap({
                   </span>
                 </header>
                 <div className="year-semesters">
-                  {[1, 2].map((sem) => {
+                  {[
+                    1,
+                    2,
+                    ...(inYear.some((s) => s.semester === 3) ? [3] : []),
+                  ].map((sem) => {
                     const subjects = inYear.filter((s) => s.semester === sem);
                     return (
                       <section className="term-column" key={sem}>
                         <header>
-                          <h3>Semester {sem}</h3>
+                          <h3>{periodLabel(sem)}</h3>
                           <span>
                             {subjects.reduce((n, s) => n + s.units, 0)} units
                           </span>
