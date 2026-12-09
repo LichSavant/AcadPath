@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './academic.css';
 export const metadata: Metadata = {
   title: 'AcadPath · USC Academic Planning',
   description:

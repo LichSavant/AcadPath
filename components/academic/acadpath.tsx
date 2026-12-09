@@ -1,9 +1,18 @@
 'use client';
 /* eslint-disable next/no-html-link-for-pages -- Sites sign-out must be a top-level navigation. */
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  type FocusEvent,
+} from 'react';
 import {
   GraduationCap,
-  LayoutDashboard,
+  House,
+  Bell,
+  ChevronDown,
+  Search,
   ListChecks,
   GitBranch,
   CalendarDays,
@@ -32,6 +41,12 @@ import {
   SheetTitle,
   SheetDescription,
 } from '@/components/ui/sheet';
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+  PopoverTitle,
+} from '@/components/ui/popover';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,12 +56,18 @@ import {
   eligibility,
   completedCodes,
   summary,
+  projectPath,
   descendants,
   isSetupComplete,
   periodLabel,
 } from '@/lib/academic';
 import type { ProspectusDraft } from '@/lib/prospectus';
-import { Dashboard, CurriculumMap } from './overview';
+import {
+  Artwork,
+  Dashboard,
+  CurriculumMap,
+  CurriculumOverview,
+} from './overview';
 import {
   UploadView,
   ReviewView,
@@ -64,14 +85,29 @@ import {
 } from './shared';
 
 const pages = [
-  ['dashboard', 'Dashboard', LayoutDashboard],
+  ['dashboard', 'Home', House],
   ['review', 'Curriculum', ListChecks],
   ['map', 'Course Map', GitBranch],
   ['planner', 'Semester Planner', CalendarDays],
-  ['simulator', 'What If', FlaskConical],
+  ['simulator', 'Prospectus Simulator', FlaskConical],
   ['settings', 'Settings', Settings],
 ] as const;
 type Page = (typeof pages)[number][0] | 'upload';
+const subtitles: Record<Page, string> = {
+  dashboard: 'Plan, explore, and stay on track with your academic journey.',
+  review: 'Browse your program’s curriculum and track your progress.',
+  map: 'Explore subject sequences and prerequisite relationships.',
+  planner: 'Build your next academic semester.',
+  simulator:
+    'Explore how academic scenarios could affect your path to graduation.',
+  settings: 'Manage your profile and academic preferences.',
+  upload: 'Import your program’s prospectus.',
+};
+const headingArt: Partial<Record<Page, string>> = {
+  map: 'map-network',
+  planner: 'planner-calendar',
+  simulator: 'simulator-flask',
+};
 const setupSteps = [
   {
     icon: FileText,
@@ -88,7 +124,12 @@ const setupSteps = [
 export default function AcadPath(props: { name: string; local: boolean }) {
   return (
     <SidebarProvider
-      style={{ '--sidebar-width': '15rem' } as React.CSSProperties}
+      className="academic-shell"
+      style={
+        {
+          '--sidebar-width': 'clamp(175px, 16.25vw, 290px)',
+        } as React.CSSProperties
+      }
     >
       <AcademicWorkspace {...props} />
     </SidebarProvider>
@@ -104,8 +145,12 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
     [message, setMessage] = useState('');
   const [page, setPage] = useState<Page>('dashboard'),
     [pending, setPending] = useState<
-      (ProspectusDraft & { url: string }) | null
+      (ProspectusDraft & { url: string; file: File }) | null
     >(null),
+    [source, setSource] = useState<{ url: string; filename: string } | null>(
+      null,
+    ),
+    [editingCurriculum, setEditingCurriculum] = useState(false),
     [selected, setSelected] = useState<Subject | null>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -155,7 +200,10 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
       )
         return false;
     }
-    if (next !== 'review') setPending(null);
+    if (next !== 'review') {
+      setPending(null);
+      setEditingCurriculum(false);
+    }
     setOpenMobile(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     setPage(next);
@@ -163,6 +211,9 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
     history.replaceState(null, '', '#' + next);
     return true;
   };
+  function openCurriculumEditor() {
+    if (navigate('review')) setEditingCurriculum(true);
+  }
   async function save(next: RecordData) {
     setBusy(true);
     setError('');
@@ -209,6 +260,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
       setRevision(0);
       setPending(null);
       setSelected(null);
+      setSource(null);
       navigate('dashboard', true);
       setMessage('Academic record reset. You can upload a curriculum again.');
       return true;
@@ -227,8 +279,9 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
     return () => window.clearTimeout(timer);
   }, [message]);
   const stage = (draft: ProspectusDraft, file: File) => {
-    setPending({ ...draft, url: URL.createObjectURL(file) });
-    navigate('review');
+    if (navigate('review')) {
+      setPending({ ...draft, url: URL.createObjectURL(file), file });
+    }
   };
   useEffect(
     () => () => {
@@ -236,16 +289,36 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
     },
     [pending],
   );
+  useEffect(
+    () => () => {
+      if (source) URL.revokeObjectURL(source.url);
+    },
+    [source],
+  );
   const ready = isSetupComplete(data);
   const stats = useMemo(
     () => (data && isSetupComplete(data) ? summary(data) : null),
     [data],
   );
+  const savedPath = useMemo(
+    () => (data && isSetupComplete(data) ? projectPath(data) : null),
+    [data],
+  );
   const unlocks =
-    data?.curriculum.subjects.filter(
-      (s) => selected && s.prerequisites.includes(selected.code),
-    ) ?? [];
+    selected && data
+      ? data.curriculum.subjects.filter((s) =>
+          s.prerequisites.includes(selected.code),
+        )
+      : [];
   const studentName = data?.profile?.name ?? name;
+  const firstName = studentName.trim().split(/[\s@]/)[0];
+  const currentHour = new Date().getHours();
+  const greeting =
+    currentHour < 12
+      ? 'Good morning'
+      : currentHour < 18
+        ? 'Good afternoon'
+        : 'Good evening';
   const downstreamCount =
     selected && data
       ? descendants(data.curriculum.subjects, selected.code).length
@@ -291,7 +364,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
               ? {
                   curriculum: data.curriculum.name,
                   source: data.curriculum.source,
-                  ...summary(data),
+                  ...stats,
                 }
               : {
                   curriculum: data?.curriculum.name ?? null,
@@ -303,18 +376,20 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
       ),
     ).catch(() => {});
     return () => lifecycle.abort();
-  }, [data]);
+  }, [data, stats]);
   return (
     <>
       <Sidebar collapsible="offcanvas" className="desktop-sidebar">
         <SidebarHeader className="nav-brand">
           <div className="brand">
-            <GraduationCap />
-            AcadPath<span>University of San Carlos</span>
+            <Artwork name="brand-leaf" />
+            <div>
+              <strong>AcadPath</strong>
+              <span>University of San Carlos</span>
+            </div>
           </div>
         </SidebarHeader>
         <SidebarContent className="nav-content">
-          <p className="nav-label">WORKSPACE</p>
           <SidebarMenu>
             {pages
               .filter((p) => p[0] !== 'settings')
@@ -355,51 +430,54 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
             <Settings />
             <span>Settings</span>
           </SidebarMenuButton>
-          <div className="row profile-summary">
-            <span className="avatar">
-              {studentName.slice(0, 1).toUpperCase()}
-            </span>
-            <div>
-              <strong>{studentName}</strong>
-              <small>
-                {local ? 'Local development profile' : 'Student workspace'}
-              </small>
-            </div>
-          </div>
-          <a href="/signout-with-chatgpt?return_to=/" target="_top">
+          <a
+            className="nav-button"
+            href="/signout-with-chatgpt?return_to=/"
+            target="_top"
+          >
             <LogOut size={16} />
             Logout
           </a>
         </SidebarFooter>
       </Sidebar>
-      <main className="workspace">
-        <header className="topbar">
-          <SidebarTrigger className="mobile-nav-trigger" />
-          <span className="topbar-context">
-            {data?.curriculum.program ?? 'USC Cebu · Student workspace'}
-            {data?.curriculum.curriculumYear
-              ? ` · Curriculum ${data.curriculum.curriculumYear}`
-              : ''}
-          </span>
-          {(busy || message === 'Saved.') && (
-            <output className="save-state">{busy ? 'Saving…' : 'Saved'}</output>
-          )}
-        </header>
+      <main className="workspace" data-page={page}>
         <div className="page-content">
-          <div className="page-title">
-            <div>
-              <h1>
-                {page === 'dashboard'
-                  ? ready
-                    ? `Good day, ${studentName}`
-                    : 'Welcome to AcadPath'
-                  : pageLabel}
-              </h1>
+          <header className="workspace-header">
+            <SidebarTrigger
+              className="mobile-nav-trigger"
+              aria-label="Open navigation"
+            />
+            <div className="page-title">
+              <div>
+                <h1>
+                  {page === 'dashboard' ? (
+                    ready && firstName ? (
+                      <>
+                        {greeting}, <span>{firstName}!</span>
+                      </>
+                    ) : (
+                      'Welcome to AcadPath'
+                    )
+                  ) : (
+                    pageLabel
+                  )}
+                </h1>
+                <p>{subtitles[page]}</p>
+              </div>
+              {headingArt[page] && (
+                <Artwork name={headingArt[page]} className="heading-art" />
+              )}
             </div>
-            {ready && data && (
-              <span className="source-badge imported">IMPORTED CURRICULUM</span>
-            )}
-          </div>
+            <HeaderControls
+              data={ready ? data : null}
+              name={studentName}
+              saveState={busy ? 'Saving…' : message === 'Saved.' ? 'Saved' : ''}
+              busy={busy}
+              hasRecord={!!data}
+              onSelect={setSelected}
+              onSettings={() => navigate('settings')}
+            />
+          </header>
           {error && (
             <Notice tone="warning">
               {error}
@@ -432,22 +510,27 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
               disabled={busy}
               aria-label="Academic workspace"
             >
-              {page === 'review' && data && !pending && (
-                <div className="curriculum-actions">
-                  <span className="muted">{data.curriculum.name}</span>
-                  <Button
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => navigate('upload')}
-                  >
-                    Replace Prospectus
-                  </Button>
-                </div>
-              )}
+              {page === 'review' &&
+                ready &&
+                data &&
+                stats &&
+                !pending &&
+                !editingCurriculum && (
+                  <CurriculumOverview
+                    data={data}
+                    stats={stats}
+                    source={source}
+                    select={setSelected}
+                    edit={openCurriculumEditor}
+                    replace={() => navigate('upload')}
+                  />
+                )}
               {page === 'upload' && (
                 <UploadView hasRecord={!!data} stage={stage} />
               )}
-              {page === 'review' && (pending || data) ? (
+              {page === 'review' &&
+              (pending || data) &&
+              (!ready || pending || editingCurriculum) ? (
                 <ReviewView
                   key={pending?.name ?? revision}
                   data={data}
@@ -455,7 +538,14 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                   save={save}
                   busy={busy}
                   onDone={(confirmed) => {
-                    navigate(confirmed ? 'review' : 'dashboard', true);
+                    if (confirmed && pending) {
+                      setSource({
+                        url: URL.createObjectURL(pending.file),
+                        filename: pending.file.name,
+                      });
+                    }
+                    if (!confirmed) setEditingCurriculum(false);
+                    navigate(confirmed || ready ? 'review' : 'dashboard', true);
                     setMessage(
                       confirmed
                         ? 'Curriculum confirmed. Mark your subjects next.'
@@ -466,28 +556,54 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                     if (navigate(data ? 'dashboard' : 'upload'))
                       setPending(null);
                   }}
+                  backToCurriculum={
+                    editingCurriculum
+                      ? () => {
+                          const event = new Event('acadpath:before-navigate', {
+                            cancelable: true,
+                          });
+                          if (
+                            window.dispatchEvent(event) ||
+                            window.confirm('Discard unsaved changes?')
+                          )
+                            setEditingCurriculum(false);
+                        }
+                      : undefined
+                  }
                 />
-              ) : page === 'review' ? (
+              ) : page === 'review' && !data ? (
                 <Blank title="No curriculum to review">
                   Upload your prospectus to get started.
                 </Blank>
               ) : null}
-              {ready && data && page === 'dashboard' && (
+              {ready && data && stats && savedPath && page === 'dashboard' && (
                 <Dashboard
                   data={data}
-                  stats={stats!}
+                  stats={stats}
+                  path={savedPath}
+                  editStatuses={openCurriculumEditor}
                   select={setSelected}
                   navigate={navigate}
                 />
               )}
-              {ready && data && page === 'map' && (
-                <CurriculumMap data={data} select={setSelected} />
+              {ready && data && stats && page === 'map' && (
+                <CurriculumMap data={data} stats={stats} select={setSelected} />
               )}
               {ready && data && page === 'planner' && (
-                <Planner key={revision} data={data} save={save} busy={busy} />
+                <Planner
+                  key={revision}
+                  data={data}
+                  save={save}
+                  busy={busy}
+                  openSimulator={() => navigate('simulator')}
+                />
               )}
-              {ready && data && page === 'simulator' && (
-                <Simulator data={data} />
+              {ready && data && stats && savedPath && page === 'simulator' && (
+                <Simulator
+                  data={data}
+                  baseline={savedPath}
+                  baselineStats={stats}
+                />
               )}
               {page === 'settings' && (
                 <div className="stack">
@@ -554,9 +670,6 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
               )}
             </fieldset>
           )}
-          <footer className="page-footer">
-            AcadPath <span>Confirm enrollment with your adviser.</span>
-          </footer>
         </div>
       </main>
       <Sheet
@@ -677,6 +790,137 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
         </SheetContent>
       </Sheet>
     </>
+  );
+}
+function HeaderControls({
+  data,
+  name,
+  saveState,
+  busy,
+  hasRecord,
+  onSelect,
+  onSettings,
+}: {
+  data: RecordData | null;
+  name: string;
+  saveState: string;
+  busy: boolean;
+  hasRecord: boolean;
+  onSelect: (subject: Subject) => void;
+  onSettings: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const matches =
+    query.trim() && data
+      ? data.curriculum.subjects
+          .filter((s) =>
+            (s.code + ' ' + s.name)
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
+          )
+          .slice(0, 7)
+      : [];
+  const closeOnBlur = (
+    event: FocusEvent<HTMLInputElement | HTMLButtonElement>,
+  ) => {
+    if (!event.currentTarget.form?.contains(event.relatedTarget))
+      setSearching(false);
+  };
+  const choose = (subject: Subject) => {
+    setQuery('');
+    setSearching(false);
+    onSelect(subject);
+  };
+  return (
+    <div className="header-controls">
+      {saveState && <output className="save-state">{saveState}</output>}
+      {data && (
+        <search>
+          <form
+            className="global-search reference-search"
+            aria-label="Subject search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (matches[0]) choose(matches[0]);
+            }}
+          >
+            <Search aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search subjects across AcadPath"
+              placeholder="Search subjects or codes…"
+              value={query}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setSearching(false);
+              }}
+              onFocus={() => setSearching(true)}
+              onBlur={closeOnBlur}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setSearching(true);
+              }}
+            />
+            {searching && query.trim() && (
+              <div className="global-search-results reference-panel">
+                {matches.length ? (
+                  matches.map((subject) => (
+                    <button
+                      key={subject.code}
+                      type="button"
+                      onClick={() => choose(subject)}
+                      onBlur={closeOnBlur}
+                    >
+                      <CourseCode code={subject.code} />
+                      <span>{subject.name}</span>
+                    </button>
+                  ))
+                ) : (
+                  <output>No matching subjects.</output>
+                )}
+              </div>
+            )}
+          </form>
+        </search>
+      )}
+      <Popover>
+        <PopoverTrigger className="header-icon" aria-label="Notifications">
+          <Bell aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent align="end">
+          <PopoverTitle>Notifications</PopoverTitle>
+          <p className="muted">
+            Notifications are unavailable in this workspace.
+          </p>
+        </PopoverContent>
+      </Popover>
+      <Popover open={profileOpen} onOpenChange={setProfileOpen}>
+        <PopoverTrigger className="header-profile" aria-label="Student profile">
+          <Artwork name="profile-avatar" />
+          <ChevronDown aria-hidden="true" />
+        </PopoverTrigger>
+        <PopoverContent align="end">
+          <PopoverTitle>{name}</PopoverTitle>
+          {hasRecord ? (
+            <Button
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                setProfileOpen(false);
+                onSettings();
+              }}
+            >
+              Profile settings
+            </Button>
+          ) : (
+            <p className="muted">
+              Profile settings open after importing a curriculum.
+            </p>
+          )}
+        </PopoverContent>
+      </Popover>
+    </div>
   );
 }
 function RequirementList({

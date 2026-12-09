@@ -294,7 +294,15 @@ void test('four-year PDF preserves all fields and supports an irregular student 
     const result = forecast(record);
     assert.deepEqual(result.unresolved, []);
     assert.deepEqual(planWarnings(record, result.plan), []);
-    assert.ok(result.plan.find((t) => t.codes.includes('CS101'))!.term >= 1);
+    // A backlog can use the first available planning term, with an advisory
+    // warning when the placement differs from the prescribed semester.
+    assert.ok(result.plan[0].codes.includes('CS101'));
+    assert.ok(
+      result.availabilityWarnings.some((warning) =>
+        warning.startsWith('CS101: Alternative-term placement'),
+      ),
+    );
+    assert.ok(result.plan.find((t) => t.codes.includes('CS801'))!.term > 0);
     const before = structuredClone(record);
     simulate(record, { code: 'CS101', action: 'delay', term: 3 });
     assert.deepEqual(record, before);

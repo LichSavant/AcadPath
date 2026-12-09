@@ -199,16 +199,23 @@ export function ReviewView({
   busy,
   onDone,
   cancel,
+  backToCurriculum,
 }: {
   data: RecordData | null;
-  pending: (ProspectusDraft & { url: string }) | null;
+  pending: (ProspectusDraft & { url: string; file: File }) | null;
   save: (d: RecordData) => Promise<boolean>;
   busy: boolean;
   onDone: (confirmed: boolean) => void;
   cancel: () => void;
+  backToCurriculum?: () => void;
 }) {
   const [draft, setDraft] = useState<ProspectusDraft | null>(() =>
-    pending ? structuredClone({ ...pending, url: undefined }) : null,
+    pending
+      ? (() => {
+          const { url: _url, file: _file, ...review } = pending;
+          return structuredClone(review);
+        })()
+      : null,
   );
   const [statuses, setStatuses] = useState<Record<string, Status>>(() => ({
       ...data?.statuses,
@@ -615,6 +622,15 @@ export function ReviewView({
   );
   return (
     <div className="stack">
+      {backToCurriculum && (
+        <Button
+          variant="outline"
+          className="self-start"
+          onClick={backToCurriculum}
+        >
+          Back to Program Curriculum
+        </Button>
+      )}
       <div className="action-bar">
         <div>
           <h2>Mark Subject Status</h2>

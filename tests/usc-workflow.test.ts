@@ -160,10 +160,22 @@ void test('supplied USC BSCS prospectus: confirm, progress, conditional summer p
     assert.ok(pathResult.conditional.includes('CIS 2205'));
     data = { ...data, plan: pathResult.plan };
     assert.deepEqual(evaluatePlan(data).warnings, []);
+    assert.equal(data.settings.includeSummer, true);
+    assert.deepEqual(
+      [0, 1, 2].map((offset) => termInfo(data.settings, offset).semester),
+      [1, 2, 3],
+    );
     for (const subject of curriculum.subjects.filter((s) => s.semester === 3)) {
       const term = data.plan.find((t) => t.codes.includes(subject.code));
       assert.ok(term);
-      assert.equal(termInfo(data.settings, term.term).semester, 3);
+      if (termInfo(data.settings, term.term).semester !== 3) {
+        // A backlog may be forecast outside its prescribed semester.
+        assert.ok(
+          pathResult.availabilityWarnings.some((warning) =>
+            warning.startsWith(subject.code + ': Alternative-term placement'),
+          ),
+        );
+      }
     }
     const saved = await request('PUT', { data, revision });
     assert.equal(saved.status, 200);

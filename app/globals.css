@@ -66,39 +66,47 @@ body {
 
 :root,
 .dark {
-  --background: #f5f8f5;
-  --foreground: #202c26;
-  --card: #ffffff;
+  --background: #f8f6f3;
+  --foreground: #222222;
+  --card: #fcfaf8;
   --card-foreground: #202c26;
-  --popover: #fff;
+  --popover: #fffcf9;
   --popover-foreground: #202c26;
-  --primary: #17613f;
+  --primary: #286040;
   --primary-foreground: #fff;
-  --secondary: #edf4ef;
-  --secondary-foreground: #17613f;
-  --muted: #eff3f0;
-  --muted-foreground: #65736b;
-  --deep-green: #123e2c;
+  --secondary: #eaf1e2;
+  --secondary-foreground: #19452b;
+  --muted: #f0eeea;
+  --muted-foreground: #575b5a;
+  --deep-green: #173e2a;
   --soft-green: #eaf2ed;
   --milestone: #b79a48;
   --milestone-text: #756026;
-  --accent: #e5f0e8;
-  --accent-foreground: #17613f;
+  --accent: #e8efdf;
+  --accent-foreground: #19452b;
   --destructive: #b42338;
-  --border: #dce4de;
-  --input: #c5d2c9;
+  --border: #e7e2dc;
+  --input: #dad5cf;
   --ring: #428060;
-  --radius: 0.75rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #25372d;
+  --radius: 0.9rem;
+  --sidebar: #fcfaf8;
+  --sidebar-foreground: #252927;
   --sidebar-primary: #fff;
   --sidebar-primary-foreground: #123e2c;
-  --sidebar-accent: #eaf2ed;
-  --sidebar-accent-foreground: #17613f;
-  --sidebar-border: #dce4de;
+  --sidebar-accent: #e2ebdb;
+  --sidebar-accent-foreground: #173e2a;
+  --sidebar-border: #eae5df;
   --sidebar-ring: #428060;
-  --font-geist-sans: 'Segoe UI';
+  --font-geist-sans: Poppins, system-ui, sans-serif;
   --font-geist-mono: Consolas;
+  --paper: linear-gradient(135deg, #fffdfbcf, #fcfaf8a8);
+  --surface-shadow: 0 8px 20px #493c2910, inset 0 1px 0 #fff9;
+  --surface-radius: clamp(17px, 1.6vw, 26px);
+  --surface-padding: clamp(16px, 1.58vw, 27px);
+  --content-gap: clamp(13px, 1.4vw, 24px);
+  --green-tint: linear-gradient(130deg, #f2f6ed, #e8efe1);
+  --yellow-tint: linear-gradient(130deg, #fdf8ec, #fcf0d5);
+  --pink-tint: linear-gradient(130deg, #fef4f5, #fbe5e9);
 }
 
 body {
