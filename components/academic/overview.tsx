@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useId, useMemo, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -10,12 +10,14 @@ import {
   Circle,
   Clock3,
   Download,
+  Info,
   LockKeyhole,
   Search,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import {
   Table,
   TableHeader,
@@ -44,6 +46,7 @@ import {
   Notice,
   Pill,
   filterOptions,
+  statusLabels,
 } from './shared';
 
 type Stats = ReturnType<typeof summary>;
@@ -680,6 +683,8 @@ export function CurriculumMap({
   stats: Stats;
   select: SelectSubject;
 }) {
+  const [simplified, setSimplified] = useState(true);
+  const simplifyHelp = useId();
   const [view, setView] = useState<'flow' | 'list'>('flow');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -717,14 +722,15 @@ export function CurriculumMap({
     }
     return map;
   }, [data.plan, data.statuses, stats]);
-  const related = useMemo(
+  const trace = useMemo(
     () =>
       focus
-        ? new Set([
-            focus,
-            ...prerequisiteChain(data.curriculum.subjects, focus),
-            ...descendants(data.curriculum.subjects, focus),
-          ])
+        ? {
+            upstream: new Set(
+              prerequisiteChain(data.curriculum.subjects, focus),
+            ),
+            downstream: new Set(descendants(data.curriculum.subjects, focus)),
+          }
         : null,
     [data.curriculum.subjects, focus],
   );
@@ -751,9 +757,20 @@ export function CurriculumMap({
       filter,
     ],
   );
-  const visibleTerms = terms.filter(
-    (term) => termId === 'all' || term.id === termId,
-  );
+  const visibleCodes = useMemo(() => {
+    if (termId === 'all') return shown;
+    return new Set(
+      terms
+        .find((term) => term.id === termId)
+        ?.subjects.filter((subject) => shown.has(subject.code))
+        .map((subject) => subject.code),
+    );
+  }, [shown, termId, terms]);
+  const hiddenTrace =
+    trace &&
+    [focus, ...trace.upstream, ...trace.downstream].some(
+      (code) => !visibleCodes.has(code),
+    );
   const listTerms = terms.filter((term) =>
     term.subjects.some((s) => shown.has(s.code)),
   );
@@ -762,7 +779,7 @@ export function CurriculumMap({
   const displayTerm = (term: TermGroup) =>
     termName(term.semester) + ' · Year ' + term.year;
   return (
-    <div className="reference-stack">
+    <div className="reference-stack course-map-view">
       <div className="map-metrics">
         <div className="tint-green">
           <Artwork name="map-program" />
@@ -795,7 +812,7 @@ export function CurriculumMap({
           </span>
         </div>
       </div>
-      <div className="reference-panel map-controls">
+      <div className="map-controls">
         <fieldset className="view-switch" aria-label="Course map view">
           <button
             aria-pressed={view === 'flow'}
@@ -837,18 +854,23 @@ export function CurriculumMap({
           />
         )}
         {view === 'flow' && (
-          <Choice
-            label="Highlight prerequisite chain"
-            value={focus}
-            onChange={setFocus}
-            options={[
-              { value: '', label: 'Trace a prerequisite' },
-              ...data.curriculum.subjects.map((s) => ({
-                value: s.code,
-                label: s.code + ' · ' + s.name,
-              })),
-            ]}
-          />
+          <div
+            className="map-simplified"
+            title="Show nearby prerequisite connections. Tracing reveals the full relationship chain."
+          >
+            <Switch
+              checked={simplified}
+              onCheckedChange={setSimplified}
+              aria-label="Simplified View"
+              aria-describedby={simplifyHelp}
+            />
+            <span aria-hidden="true">Simplified View</span>
+            <Info size={16} aria-hidden="true" />
+            <span className="sr-only" id={simplifyHelp}>
+              Show nearby prerequisite connections. Tracing reveals the full
+              relationship chain.
+            </span>
+          </div>
         )}
       </div>
       {view === 'list' ? (
@@ -904,35 +926,62 @@ export function CurriculumMap({
         </div>
       ) : (
         <>
-          <div className="legend" aria-label="Course map statuses">
-            {[
-              'completed',
-              'current',
-              'Planned',
-              'eligible',
-              'blocked',
-              'conditional',
-            ].map((status) => (
-              <Pill key={status} status={status} />
-            ))}
+          <div className="map-graph-tools">
+            <div className="map-legend" aria-label="Course map statuses">
+              {(
+                [
+                  ['completed', 'Completed'],
+                  ['current', 'Currently taking'],
+                  ['planned', 'Planned'],
+                  ['blocked', 'Locked'],
+                ] as const
+              ).map(([status, label]) => (
+                <span key={status} data-status={status}>
+                  <i aria-hidden="true" />
+                  {label}
+                </span>
+              ))}
+            </div>
+            <Choice
+              label="Highlight prerequisite chain"
+              value={focus}
+              onChange={setFocus}
+              options={[
+                { value: '', label: 'Trace a prerequisite' },
+                ...data.curriculum.subjects.map((s) => ({
+                  value: s.code,
+                  label: s.code + ' · ' + s.name,
+                })),
+              ]}
+            />
           </div>
-          {focus && (
+          {trace && (
             <Notice>
-              <strong>{focus}</strong> ·{' '}
-              {prerequisiteChain(data.curriculum.subjects, focus).length}{' '}
-              prerequisites ·{' '}
-              {descendants(data.curriculum.subjects, focus).length} downstream
-              subjects.{' '}
+              <strong>{focus}</strong> · {trace.upstream.size} prerequisites ·{' '}
+              {trace.downstream.size} downstream subjects.
+              {hiddenTrace && (
+                <button
+                  className="text-button"
+                  onClick={() => {
+                    setSearch('');
+                    setFilter('all');
+                    setTermId('all');
+                  }}
+                >
+                  Show full trace
+                </button>
+              )}
               <button className="text-button" onClick={() => setFocus('')}>
                 Clear trace
               </button>
             </Notice>
           )}
           <PrerequisiteFlow
-            terms={visibleTerms}
-            shown={shown}
-            related={related}
+            terms={terms}
+            shown={visibleCodes}
+            trace={trace}
             focus={focus}
+            simplified={simplified}
             data={data}
             states={states}
             select={select}
@@ -943,195 +992,422 @@ export function CurriculumMap({
   );
 }
 
-const nodeWidth = 116;
-const nodeHeight = 42;
-const columnGap = 23;
-const rowGap = 17;
-const railWidth = 125;
-const inset = 30;
+type FlowNode = {
+  x: number;
+  y: number;
+  width: number;
+  bottom: number;
+  row: number;
+  term: number;
+  termTop: number;
+  termBottom: number;
+};
+
+type FlowEdge = {
+  source: string;
+  target: string;
+  from: FlowNode;
+  to: FlowNode;
+  highlighted: boolean;
+  nearby: boolean;
+};
+
+function roundedPath(points: [number, number][]) {
+  const vertices = points.filter(
+    ([x, y], i) => i === 0 || x !== points[i - 1][0] || y !== points[i - 1][1],
+  );
+  const toward = (
+    [x, y]: [number, number],
+    [a, b]: [number, number],
+    radius: number,
+  ) => [x + Math.sign(a - x) * radius, y + Math.sign(b - y) * radius].join(' ');
+  let path = 'M ' + vertices[0].join(' ');
+  for (let i = 1; i < vertices.length - 1; i++) {
+    const previous = vertices[i - 1];
+    const corner = vertices[i];
+    const next = vertices[i + 1];
+    const radius = Math.min(
+      7,
+      Math.hypot(corner[0] - previous[0], corner[1] - previous[1]) / 2,
+      Math.hypot(next[0] - corner[0], next[1] - corner[1]) / 2,
+    );
+    path +=
+      ' L ' +
+      toward(corner, previous, radius) +
+      ' Q ' +
+      corner.join(' ') +
+      ' ' +
+      toward(corner, next, radius);
+  }
+  return path + ' L ' + vertices.at(-1)!.join(' ');
+}
+
+function selectNearbyEdges(edges: FlowEdge[]) {
+  const selected: FlowEdge[] = [];
+  const targets = new Set<string>();
+  const candidates = edges
+    .filter((edge) => edge.nearby)
+    .sort((a, b) => Math.abs(a.from.x - a.to.x) - Math.abs(b.from.x - b.to.x));
+  for (const edge of candidates) {
+    if (targets.has(edge.target)) continue;
+    const crosses = selected.some(
+      (other) =>
+        other.from.term === edge.from.term &&
+        other.to.term === edge.to.term &&
+        (other.from.x - edge.from.x) * (other.to.x - edge.to.x) < 0,
+    );
+    if (!crosses) {
+      selected.push(edge);
+      targets.add(edge.target);
+    }
+  }
+  return selected;
+}
+
+function routeEdges(edges: FlowEdge[], width: number) {
+  const outgoing = new Map<string, FlowEdge[]>();
+  const incoming = new Map<string, FlowEdge[]>();
+  const nearby = new Map<number, FlowEdge[]>();
+  const laneFor = (edge: FlowEdge) =>
+    edge.from.term === edge.to.term ? edge.from.bottom : edge.from.termBottom;
+  const distant = edges.filter((edge) => !edge.nearby);
+  const distantExits = new Map<number, FlowEdge[]>();
+  const distantEntries = new Map<number, FlowEdge[]>();
+
+  for (const edge of edges) {
+    const exits = outgoing.get(edge.source) ?? [];
+    const entries = incoming.get(edge.target) ?? [];
+    exits.push(edge);
+    entries.push(edge);
+    outgoing.set(edge.source, exits);
+    incoming.set(edge.target, entries);
+    if (edge.nearby) {
+      const lane = nearby.get(laneFor(edge)) ?? [];
+      lane.push(edge);
+      nearby.set(laneFor(edge), lane);
+    } else {
+      const exitLane = distantExits.get(edge.from.row) ?? [];
+      const entryLane = distantEntries.get(edge.to.row) ?? [];
+      exitLane.push(edge);
+      entryLane.push(edge);
+      distantExits.set(edge.from.row, exitLane);
+      distantEntries.set(edge.to.row, entryLane);
+    }
+  }
+
+  for (const exits of outgoing.values()) exits.sort((a, b) => a.to.x - b.to.x);
+  for (const entries of incoming.values())
+    entries.sort((a, b) => a.from.x - b.from.x);
+  for (const lane of nearby.values()) {
+    lane.sort((a, b) => {
+      const rightA = a.from.x < a.to.x;
+      const rightB = b.from.x < b.to.x;
+      const order = a.from.x - b.from.x || a.to.x - b.to.x;
+      return Number(rightA) - Number(rightB) || (rightA ? -order : order);
+    });
+  }
+
+  for (const lane of distantExits.values())
+    lane.sort((a, b) => b.from.x - a.from.x);
+  for (const lane of distantEntries.values())
+    lane.sort((a, b) => b.to.x - a.to.x);
+
+  return edges.map((edge) => {
+    const { from, to } = edge;
+    const exits = outgoing.get(edge.source)!;
+    const entries = incoming.get(edge.target)!;
+    const exitIndex = exits.indexOf(edge);
+    const entryIndex = entries.indexOf(edge);
+    const exitX =
+      from.x +
+      from.width * (0.24 + (0.52 * (exitIndex + 1)) / (exits.length + 1));
+    const entryX =
+      to.x +
+      to.width * (0.24 + (0.52 * (entryIndex + 1)) / (entries.length + 1));
+    const end = to.y - 5;
+    if (edge.nearby) {
+      const bottom = laneFor(edge);
+      const top = from.term === to.term ? to.y : to.termTop;
+      const lane = nearby.get(bottom)!;
+      const y =
+        bottom +
+        (top - bottom) *
+          (0.3 + (0.37 * (lane.indexOf(edge) + 1)) / (lane.length + 1));
+      const exit: [number, number][] = [[exitX, from.bottom]];
+      const entry: [number, number][] = [[entryX, end]];
+      let startX = exitX;
+      let endX = entryX;
+      // Wrapped rows leave a continuous gutter beside each column.
+      if (from.bottom < bottom) {
+        startX =
+          from.x + from.width + 2 + (3 * (exitIndex + 1)) / (exits.length + 1);
+        const elbow =
+          from.bottom + 6 + (5 * (exitIndex + 1)) / (exits.length + 1);
+        exit.push([exitX, elbow], [startX, elbow]);
+      }
+      if (to.y > top) {
+        endX =
+          to.x + to.width + 2 + (3 * (entryIndex + 1)) / (entries.length + 1);
+        const elbow = to.y - 7 - (5 * (entryIndex + 1)) / (entries.length + 1);
+        entry.unshift([endX, elbow], [entryX, elbow]);
+      }
+      return roundedPath([...exit, [startX, y], [endX, y], ...entry]);
+    }
+    const sourceLane = distantExits.get(from.row)!;
+    const targetLane = distantEntries.get(to.row)!;
+    const rail =
+      width - 4 - (26 * (distant.indexOf(edge) + 1)) / (distant.length + 1);
+    const exitY =
+      from.bottom +
+      5 +
+      (10 * (sourceLane.indexOf(edge) + 1)) / (sourceLane.length + 1);
+    const entryY =
+      to.y -
+      6 -
+      (10 * (targetLane.indexOf(edge) + 1)) / (targetLane.length + 1);
+    return roundedPath([
+      [exitX, from.bottom],
+      [exitX, exitY],
+      [rail, exitY],
+      [rail, entryY],
+      [entryX, entryY],
+      [entryX, end],
+    ]);
+  });
+}
 
 function PrerequisiteFlow({
   terms,
   shown,
-  related,
+  trace,
   focus,
+  simplified,
   data,
   states,
   select,
 }: {
   terms: TermGroup[];
   shown: Set<string>;
-  related: Set<string> | null;
+  trace: { upstream: Set<string>; downstream: Set<string> } | null;
   focus: string;
+  simplified: boolean;
   data: RecordData;
   states: Map<string, string>;
   select: SelectSubject;
 }) {
   const marker = useId();
-  const [columns, setColumns] = useState(6);
-  const measure = useCallback((element: HTMLDivElement | null) => {
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setColumns(
-        Math.max(
-          3,
-          Math.floor(
-            (entry.contentRect.width - railWidth - inset * 2 + columnGap) /
-              (nodeWidth + columnGap),
-          ),
-        ),
+  const canvas = useRef<HTMLDivElement>(null);
+  const [geometry, setGeometry] = useState<{
+    nodes: Map<string, FlowNode>;
+    width: number;
+  }>({
+    nodes: new Map(),
+    width: 0,
+  });
+  const rows = useMemo(
+    () =>
+      terms
+        .map((term, index) => ({
+          term,
+          index,
+          subjects: term.subjects.filter((subject) => shown.has(subject.code)),
+        }))
+        .filter((row) => row.subjects.length),
+    [terms, shown],
+  );
+
+  useLayoutEffect(() => {
+    const board = canvas.current;
+    if (!board) return;
+    const cards = Array.from(
+      board.querySelectorAll<HTMLButtonElement>('.flow-node'),
+    );
+    const observer = new ResizeObserver(() => {
+      const origin = board.getBoundingClientRect();
+      const boxes = cards.map((card) => {
+        const rect = card.getBoundingClientRect();
+        return {
+          code: card.dataset.code!,
+          x: rect.left - origin.left,
+          y: rect.top - origin.top,
+          bottom: rect.bottom - origin.top,
+          width: rect.width,
+          term: Number(card.dataset.term),
+        };
+      });
+      const rowPositions = [...new Set(boxes.map((box) => box.y))].sort(
+        (a, b) => a - b,
       );
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  const layout = useMemo(() => {
-    const nodes = new Map<
-      string,
-      { x: number; y: number; bottom: number; rowTop: number; subject: Subject }
-    >();
-    let top = inset;
-    const rows = [];
-    for (const term of terms) {
-      const subjects = term.subjects.filter((s) => shown.has(s.code));
-      if (!subjects.length) continue;
-      const lines = Math.ceil(subjects.length / columns);
-      const height = nodeHeight * lines + rowGap * (lines - 1);
-      for (const [index, subject] of subjects.entries()) {
-        nodes.set(subject.code, {
-          x: railWidth + inset + (index % columns) * (nodeWidth + columnGap),
-          y: top + Math.floor(index / columns) * (nodeHeight + rowGap),
-          bottom: top + height,
-          rowTop: top,
-          subject,
+      const terms = new Map<number, { top: number; bottom: number }>();
+      for (const box of boxes) {
+        const range = terms.get(box.term);
+        terms.set(box.term, {
+          top: Math.min(box.y, range?.top ?? box.y),
+          bottom: Math.max(box.bottom, range?.bottom ?? box.bottom),
         });
       }
-      rows.push({
-        term,
-        top,
-        height,
-        columns: Math.min(columns, subjects.length),
+      setGeometry({
+        nodes: new Map(
+          boxes.map(({ code, ...box }) => [
+            code,
+            {
+              ...box,
+              row: rowPositions.indexOf(box.y),
+              termTop: terms.get(box.term)!.top,
+              termBottom: terms.get(box.term)!.bottom,
+            },
+          ]),
+        ),
+        width: origin.width,
       });
-      top += height + 55;
+    });
+    observer.observe(board);
+    cards.forEach((card) => observer.observe(card));
+    return () => observer.disconnect();
+  }, [rows]);
+
+  const connections = useMemo(() => {
+    const edges: FlowEdge[] = [];
+    for (const { subjects } of rows) {
+      for (const subject of subjects) {
+        const to = geometry.nodes.get(subject.code);
+        if (!to) continue;
+        for (const source of subject.prerequisites) {
+          const from = geometry.nodes.get(source);
+          if (!from) continue;
+          edges.push({
+            source,
+            target: subject.code,
+            from,
+            to,
+            highlighted:
+              !!trace &&
+              ((trace.upstream.has(source) &&
+                (subject.code === focus || trace.upstream.has(subject.code))) ||
+                ((source === focus || trace.downstream.has(source)) &&
+                  trace.downstream.has(subject.code))),
+            nearby:
+              (to.term === from.term && to.row === from.row + 1) ||
+              (to.term === from.term + 1 &&
+                Math.abs(from.x - to.x) <=
+                  2.5 * Math.max(from.width, to.width)),
+          });
+        }
+      }
     }
-    const edges = [...nodes.values()]
-      .flatMap((to) =>
-        to.subject.prerequisites.flatMap((code) => {
-          const from = nodes.get(code);
-          if (!from) return [];
-          const highlighted =
-            !!related?.has(code) && related.has(to.subject.code);
-          return [{ code, from, to, highlighted }];
-        }),
-      )
+    const nearby = simplified ? new Set(selectNearbyEdges(edges)) : null;
+    const visible = edges
+      .filter((edge) => !nearby || nearby.has(edge) || edge.highlighted)
       .sort((a, b) => Number(a.highlighted) - Number(b.highlighted));
-    return { nodes, rows, edges, height: top - 18 };
-  }, [columns, terms, shown, related]);
-  const maxColumns = Math.max(1, ...layout.rows.map((row) => row.columns));
-  const width =
-    railWidth + inset * 2 + maxColumns * (nodeWidth + columnGap) - columnGap;
-  return (
-    <section
-      className="reference-panel flow-scroll"
-      ref={measure}
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- The scroll region must be keyboard-scrollable.
-      tabIndex={0}
-      aria-label="Prerequisite flowchart"
-    >
-      {layout.nodes.size === 0 ? (
+    const paths = routeEdges(visible, geometry.width);
+    return visible.map((edge, index) => ({ ...edge, path: paths[index] }));
+  }, [rows, geometry, trace, focus, simplified]);
+
+  if (!rows.length)
+    return (
+      <section
+        className="reference-panel flow-board"
+        aria-label="Prerequisite flowchart"
+      >
         <Blank title="No matching subjects">
           Try another status, term or search.
         </Blank>
-      ) : (
-        <div className="flow-canvas" style={{ width, height: layout.height }}>
-          {layout.rows.map(({ term, top, height }) => (
-            <div className="flow-term" key={term.id} style={{ top, height }}>
+      </section>
+    );
+
+  return (
+    <section
+      className="reference-panel flow-board"
+      aria-label="Prerequisite flowchart"
+    >
+      <div className="flow-canvas" ref={canvas}>
+        <svg className="flow-lines" aria-hidden="true">
+          <defs>
+            <marker
+              id={marker}
+              markerWidth="8"
+              markerHeight="8"
+              refX="6"
+              refY="4"
+              orient="auto"
+            >
+              <path d="M 1 1 L 6 4 L 1 7" stroke="context-stroke" fill="none" />
+            </marker>
+          </defs>
+          {connections.map(({ source, target, path, highlighted, nearby }) => (
+            <path
+              key={source + '/' + target}
+              d={path}
+              data-from={source}
+              data-to={target}
+              data-nearby={nearby}
+              className={
+                highlighted ? 'highlight-edge' : trace ? 'muted-edge' : ''
+              }
+              markerEnd={'url(#' + marker + ')'}
+            />
+          ))}
+        </svg>
+        {rows.map(({ term, index, subjects }) => (
+          <section
+            key={term.id}
+            className="flow-semester"
+            aria-label={
+              termName(term.semester) + ', curriculum year ' + term.year
+            }
+          >
+            <div className="flow-term">
               <strong>{termName(term.semester)}</strong>
               <small>Curriculum year {term.year}</small>
             </div>
-          ))}
-          <svg
-            className="flow-lines"
-            width={width}
-            height={layout.height}
-            aria-hidden="true"
-          >
-            <defs>
-              <marker
-                id={marker}
-                markerWidth="7"
-                markerHeight="7"
-                refX="6"
-                refY="3.5"
-                orient="auto"
-              >
-                <path d="M1 1l4 2.5L1 6" stroke="context-stroke" fill="none" />
-              </marker>
-            </defs>
-            {layout.edges.map(({ code, from, to, highlighted }, index) => {
-              const start = from.x + nodeWidth / 2;
-              const end = to.x + nodeWidth / 2;
-              const stagger = index % 7;
-              const exit = from.y + nodeHeight + 5 + stagger;
-              const entry = to.y - 5 - stagger;
-              const fromGap = from.x + nodeWidth + 6 + stagger;
-              const toGap = to.x - 6 - stagger;
-              const rail = railWidth + 6 + (index % 18);
-              const gutter = to.rowTop - 16 - stagger * 2;
-              const adjacent =
-                to.rowTop > from.bottom && to.rowTop - from.bottom < 60;
-              const path = adjacent
-                ? `M${start} ${from.y + nodeHeight} V${exit} H${fromGap} V${gutter} H${toGap} V${entry} H${end} V${to.y - 2}`
-                : `M${start} ${from.y + nodeHeight} V${exit} H${rail} V${entry} H${end} V${to.y - 2}`;
-              return (
-                <path
-                  key={code + '/' + to.subject.code}
-                  d={path}
-                  className={
-                    highlighted ? 'highlight-edge' : related ? 'muted-edge' : ''
-                  }
-                  markerEnd={'url(#' + marker + ')'}
-                />
-              );
-            })}
-          </svg>
-          {[...layout.nodes.values()].map(({ subject, x, y }) => {
-            const status =
-              states.get(subject.code) ?? statusOf(data.statuses, subject.code);
-            const Icon =
-              status === 'completed'
-                ? Check
-                : status === 'blocked'
-                  ? LockKeyhole
-                  : status === 'current'
-                    ? Clock3
-                    : Circle;
-            return (
-              <button
-                key={subject.code}
-                className="flow-node"
-                data-state={status.toLowerCase()}
-                data-dim={!!related && !related.has(subject.code)}
-                data-focus={focus === subject.code}
-                style={{
-                  left: x,
-                  top: y,
-                  width: nodeWidth,
-                  height: nodeHeight,
-                }}
-                title={subject.name + ' · ' + status}
-                aria-label={
-                  subject.code + ' · ' + subject.name + ' · ' + status
-                }
-                onClick={() => select(subject)}
-              >
-                <span>{subject.code}</span>
-                <Icon aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
-      )}
+            <div className="flow-courses">
+              {subjects.map((subject) => {
+                const status =
+                  states.get(subject.code) ??
+                  statusOf(data.statuses, subject.code);
+                const highlighted =
+                  subject.code === focus ||
+                  !!trace?.upstream.has(subject.code) ||
+                  !!trace?.downstream.has(subject.code);
+                const Icon =
+                  status === 'completed'
+                    ? Check
+                    : status === 'blocked'
+                      ? LockKeyhole
+                      : status === 'current' || status === 'conditional'
+                        ? Clock3
+                        : Circle;
+                return (
+                  <button
+                    key={subject.code}
+                    type="button"
+                    className="flow-node"
+                    data-code={subject.code}
+                    data-term={index}
+                    data-state={status.toLowerCase()}
+                    data-dim={!!trace && !highlighted}
+                    data-focus={subject.code === focus}
+                    aria-label={
+                      subject.code +
+                      ' · ' +
+                      subject.name +
+                      ' · ' +
+                      (statusLabels[status] ?? status)
+                    }
+                    onClick={() => select(subject)}
+                  >
+                    <span className="flow-node-heading">
+                      <strong>{subject.code}</strong>
+                      <Icon aria-hidden="true" />
+                    </span>
+                    <span className="flow-node-title">{subject.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
     </section>
   );
 }
