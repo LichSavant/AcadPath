@@ -625,12 +625,12 @@ export function CurriculumOverview({
                   href={source.url}
                   download={source.filename}
                 >
-                  <Download size={16} /> Download
+                  <Download size={16} /> Download Prospectus
                 </a>
               ) : (
                 <p className="muted">
-                  Download is available after uploading and confirming a source
-                  file in this session.
+                  Original file unavailable. Upload and confirm the prospectus
+                  to enable downloading.
                 </p>
               )}
               <Button variant="outline" size="sm" onClick={replace}>

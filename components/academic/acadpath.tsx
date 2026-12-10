@@ -63,6 +63,11 @@ import {
 } from '@/lib/academic';
 import type { ProspectusDraft } from '@/lib/prospectus';
 import {
+  readProspectus,
+  storeProspectus,
+  deleteProspectus,
+} from '@/lib/prospectus-storage';
+import {
   Artwork,
   Dashboard,
   CurriculumMap,
@@ -164,6 +169,23 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
       setError('');
       setData(result.data);
       setRevision(result.revision);
+      if (local) {
+        try {
+          const file = await readProspectus();
+          if (!signal?.aborted) {
+            setSource(
+              file && file.name === result.data?.curriculum.prospectus?.filename
+                ? {
+                    url: URL.createObjectURL(file),
+                    filename: file.name,
+                  }
+                : null,
+            );
+          }
+        } catch (error) {
+          console.warn('Could not restore prospectus:', error);
+        }
+      }
       const hash = location.hash.slice(1);
       setPage(
         result.data?.setupComplete === false
@@ -180,7 +202,7 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, []);
+  }, [local]);
   // eslint-disable-next-line react/react-compiler -- Synchronize the record from the remote API; state updates follow the awaited response.
   useEffect(() => {
     const controller = new AbortController();
@@ -261,6 +283,9 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
       setPending(null);
       setSelected(null);
       setSource(null);
+      if (local) {
+        await deleteProspectus().catch(console.warn);
+      }
       navigate('dashboard', true);
       setMessage('Academic record reset. You can upload a curriculum again.');
       return true;
@@ -539,6 +564,12 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                   busy={busy}
                   onDone={(confirmed) => {
                     if (confirmed && pending) {
+                      if (local) {
+                        void storeProspectus(pending.file).catch((error) => {
+                          console.warn('Could not store prospectus:', error);
+                          setError('Prospectus available for this session only. Local storage failed.');
+                        });
+                      }
                       setSource({
                         url: URL.createObjectURL(pending.file),
                         filename: pending.file.name,
