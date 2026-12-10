@@ -118,7 +118,16 @@ export function Planner({
   const query = search.trim().toLowerCase();
   const candidates = eligibilityResults.filter(
     ({ s, result }) =>
-      (filter === 'all' || result.eligible) &&
+      (
+        filter === 'all' ||
+        (filter === 'eligible' &&
+          result.eligible &&
+          !result.conditions?.length) ||
+        (filter === 'conditional' &&
+          ((result.eligible && !!result.conditions?.length) ||
+            (result.reasons.length > 0 &&
+              result.reasons.every((r) => r.startsWith('Corequisite')))))
+      ) &&
       (s.code + ' ' + s.name).toLowerCase().includes(query),
   );
   const activeProgress = useMemo(
@@ -457,73 +466,131 @@ export function Planner({
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </div>
-                <Choice
-                  label="Candidate eligibility filter"
-                  value={filter}
-                  onChange={setFilter}
-                  options={[
-                    { value: 'all', label: 'All unplanned subjects' },
+                <div
+                  className="candidate-filter-tabs"
+                  role="group"
+                  aria-label="Candidate eligibility filter"
+                >
+                  {[
+                    {
+                      value: 'all',
+                      label: 'All',
+                      count: eligibilityResults.length,
+                    },
                     {
                       value: 'eligible',
-                      label: 'Eligible or conditional this term',
+                      label: 'Eligible',
+                      count: eligibilityResults.filter(
+                        ({ result }) =>
+                          result.eligible && !result.conditions?.length,
+                      ).length,
                     },
-                  ]}
-                />
+                    {
+                      value: 'conditional',
+                      label: 'Conditional',
+                      count: eligibilityResults.filter(
+                        ({ result }) =>
+                          (result.eligible && !!result.conditions?.length) ||
+                          (result.reasons.length > 0 &&
+                            result.reasons.every(
+                              (r) => r.startsWith('Corequisite'),
+                            )),
+                      ).length,
+                    },
+                  ].map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={filter === option.value}
+                      onClick={() => setFilter(option.value)}
+                    >
+                      {option.label} ({option.count})
+                    </button>
+                  ))}
+                </div>
                 <div className="candidate-list">
                   {candidates.map(({ s, result }) => {
                     const coreqOnly =
                       result.reasons.length > 0 &&
                       result.reasons.every((r) => r.startsWith('Corequisite'));
                     return (
-                      <article className="candidate" key={s.code}>
-                        <div className="row">
-                          <CourseCode code={s.code} />
-                          <span>{s.units} units</span>
+                      <article className="candidate candidate-refined" key={s.code}>
+                        <div className="candidate-refined-row">
+                          <div className="candidate-refined-info">
+                            <CourseCode code={s.code} />
+                            <p className="candidate-subject-title">
+                              {s.name}
+                            </p>
+                            <div className="candidate-subject-meta">
+                              <span>{s.units} units</span>
+                              {(!result.eligible ||
+                                !!result.conditions?.length) && (
+                                <span
+                                  className={
+                                    result.eligible || coreqOnly
+                                      ? 'candidate-status-conditional'
+                                      : 'candidate-status-blocked'
+                                  }
+                                >
+                                  {result.eligible || coreqOnly
+                                    ? 'Conditional'
+                                    : 'Unavailable'}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="candidate-refined-actions">
+                            {(result.eligible || coreqOnly) && (
+                              <Button
+                                size="sm"
+                                className="candidate-add-button"
+                                disabled={busy}
+                                onClick={() =>
+                                  changePlan(
+                                    movePlannedSubject(
+                                      draft.plan,
+                                      s.code,
+                                      activeTerm,
+                                    ),
+                                  )
+                                }
+                              >
+                                <Plus size={14} /> Add
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                        <p>{s.name}</p>
-                        <Pill
-                          status={
-                            result.eligible
-                              ? result.conditions?.length
-                                ? 'conditional'
-                                : 'eligible'
-                              : 'blocked'
-                          }
-                        />
-                        {result.conditions?.map((r) => (
-                          <p className="candidate-reason" key={r}>
-                            {r}
-                          </p>
-                        ))}
-                        {result.availabilityWarnings?.map((r) => (
-                          <p className="candidate-reason" key={r}>
-                            {r}
-                          </p>
-                        ))}
-                        {result.reasons.map((r) => (
-                          <p className="candidate-reason" key={r}>
-                            {r}
-                          </p>
-                        ))}
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy || (!result.eligible && !coreqOnly)}
-                          onClick={() =>
-                            changePlan(
-                              movePlannedSubject(
-                                draft.plan,
-                                s.code,
-                                activeTerm,
-                              ),
-                            )
-                          }
-                        >
-                          {coreqOnly
-                            ? 'Add; corequisite still needed'
-                            : 'Add to semester'}{' '}
-                          <Plus size={14} />
-                        </Button>
+
+                        {(!!result.conditions?.length ||
+                          !!result.availabilityWarnings?.length ||
+                          result.reasons.length > 0) && (
+                          <details className="candidate-requirements">
+                            <summary>Requirements</summary>
+                            <div className="candidate-requirements-content">
+                              <strong>
+                                {coreqOnly
+                                  ? 'Corequisite requirement'
+                                  : 'Planning requirements'}
+                              </strong>
+
+                              {[
+                                ...(result.conditions ?? []),
+                                ...(result.availabilityWarnings ?? []),
+                                ...result.reasons,
+                              ].map((reason, index) => (
+                                <p key={index}>{reason}</p>
+                              ))}
+
+                              {coreqOnly && (
+                                <p>
+                                  Add the required corequisite subjects
+                                  together before saving your semester.
+                                </p>
+                              )}
+                            </div>
+                          </details>
+                        )}
                       </article>
                     );
                   })}
@@ -533,9 +600,7 @@ export function Planner({
                     Try another filter or term.
                   </Blank>
                 )}
-                <p className="muted">
-                  Add corequisites together before saving.
-                </p>
+
               </aside>
             )}
           </div>
