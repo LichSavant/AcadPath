@@ -2531,3 +2531,145 @@
   width: clamp(51px, 6.8vw, 98px);
   height: clamp(55px, 6.8vw, 96px);
 }
+
+
+/* Simulator: affected subjects panel only */
+
+.academic-shell .affected-subject-groups {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 16px;
+}
+
+.academic-shell .affected-subject-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 4px;
+}
+
+.academic-shell .affected-subject-toolbar p {
+  margin: 0;
+  font-size: 12px;
+}
+
+.academic-shell .affected-subject-search {
+  width: 230px;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 7px 14px;
+  border: 1px solid rgba(45, 75, 49, 0.14);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.academic-shell .affected-subject-search:focus {
+  border-color: #739b76;
+}
+
+.academic-shell .affected-semester-group {
+  overflow: hidden;
+  border: 1px solid rgba(45, 75, 49, 0.09);
+  border-radius: 10px;
+}
+
+.academic-shell .affected-semester-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #e8efe2;
+  color: #263c2a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.academic-shell .affected-semester-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.academic-shell .affected-semester-group > summary::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(-45deg);
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+
+.academic-shell .affected-semester-group[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.academic-shell .affected-subject-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+
+.academic-shell .affected-subject-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 8px 18px;
+  font-size: 12px;
+}
+
+.academic-shell .affected-subject-row + .affected-subject-row {
+  border-top: 1px solid rgba(45, 75, 49, 0.07);
+}
+
+.academic-shell .affected-course-code {
+  justify-self: start;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: #edf2e9;
+  color: #36583c;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.academic-shell .affected-course-name {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.academic-shell .affected-empty {
+  padding: 18px 0;
+}
+
+@media (max-width: 640px) {
+  .academic-shell .affected-subject-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .academic-shell .affected-subject-search {
+    width: 100%;
+  }
+
+  .academic-shell .affected-subject-row {
+    grid-template-columns: 90px minmax(0, 1fr);
+    padding: 9px 12px;
+    gap: 8px;
+  }
+
+  .academic-shell .affected-semester-group > summary {
+    padding: 10px;
+    font-size: 12px;
+  }
+}

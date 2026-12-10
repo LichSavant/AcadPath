@@ -1039,13 +1039,10 @@ export const Simulator = memo(function Simulator({
             <h2>Affected Subjects</h2>
             {scenario.affected.length ? (
               <>
-                <ul className="help-list">
-                  {scenario.affected.map((code) => (
-                    <li key={code}>
-                      {subjectLabel(data.curriculum.subjects, code)}
-                    </li>
-                  ))}
-                </ul>
+                <AffectedSubjectGroups
+                  subjects={data.curriculum.subjects}
+                  affected={scenario.affected}
+                />
                 <details>
                   <summary>Prerequisite relationships</summary>
                   <div className="edge-list">
@@ -1508,3 +1505,145 @@ const SimulatedPlanView = memo(function SimulatedPlanView({
     </section>
   );
 });
+
+
+function AffectedSubjectGroups({
+  subjects,
+  affected,
+}: {
+  subjects: {
+    code: string;
+    name: string;
+    year: number;
+    semester: number;
+  }[];
+  affected: readonly string[];
+}) {
+  const [query, setQuery] = useState('');
+
+  const normalized = query.trim().toLowerCase();
+
+  const groups = new Map<
+    string,
+    {
+      year: number;
+      semester: number;
+      items: { code: string; name: string }[];
+    }
+  >();
+
+  const unknown: { code: string; name: string }[] = [];
+
+  for (const code of affected) {
+    const subject = subjects.find((item) => item.code === code);
+    const name = subject?.name ?? 'Unlisted subject';
+
+    if (
+      normalized &&
+      !`${code} ${name}`.toLowerCase().includes(normalized)
+    ) continue;
+
+    if (!subject) {
+      unknown.push({ code, name });
+      continue;
+    }
+
+    const key = `${subject.year}-${subject.semester}`;
+
+    if (!groups.has(key)) {
+      groups.set(key, {
+        year: subject.year,
+        semester: subject.semester,
+        items: [],
+      });
+    }
+
+    groups.get(key)!.items.push({ code, name });
+  }
+
+  const ordered = [...groups.entries()].sort(
+    ([, a], [, b]) =>
+      a.year - b.year || a.semester - b.semester,
+  );
+
+  const yearNames = [
+    '', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth',
+  ];
+
+  function renderRows(items: { code: string; name: string }[]) {
+    return (
+      <div className="affected-subject-rows">
+        {items.map((item) => (
+          <div className="affected-subject-row" key={item.code}>
+            <span className="affected-course-code">{item.code}</span>
+            <span className="affected-course-name">{item.name}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="affected-subject-groups">
+      <div className="affected-subject-toolbar">
+        <p className="muted">
+          Subjects affected by the selected scenario.
+        </p>
+        <input
+          type="search"
+          aria-label="Search affected subjects"
+          placeholder="Search subject..."
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="affected-subject-search"
+        />
+      </div>
+
+      {ordered.map(([key, group], index) => (
+        <details
+          className="affected-semester-group"
+          key={`${key}-${normalized}`}
+          open={index === 0 || !!normalized}
+        >
+          <summary>
+            <span>
+              {yearNames[group.year] || `Year ${group.year}`}
+              {yearNames[group.year] ? ' Year' : ''}
+              {' – '}
+              {group.semester === 1
+                ? '1st Semester'
+                : group.semester === 2
+                  ? '2nd Semester'
+                  : group.semester === 3
+                    ? 'Summer'
+                    : `Semester ${group.semester}`}
+            </span>
+            <span className="affected-subject-count">
+              {group.items.length}{' '}
+              {group.items.length === 1 ? 'subject' : 'subjects'}
+            </span>
+          </summary>
+          {renderRows(group.items)}
+        </details>
+      ))}
+
+      {!!unknown.length && (
+        <details className="affected-semester-group" open>
+          <summary>
+            <span>Other subjects</span>
+            <span className="affected-subject-count">
+              {unknown.length}
+            </span>
+          </summary>
+          {renderRows(unknown)}
+        </details>
+      )}
+
+      {!ordered.length && !unknown.length && (
+        <p className="muted affected-empty">
+          No matching subjects found.
+        </p>
+      )}
+    </div>
+  );
+}
