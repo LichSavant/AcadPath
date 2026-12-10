@@ -83,7 +83,7 @@ export function Planner({
   busy: boolean;
   openSimulator: () => void;
 }) {
-  const [tab, setTab] = useState<'plan' | 'build' | 'schedule'>('plan');
+  const [tab, setTab] = useState<'plan' | 'build'>('plan');
   const termRail = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<RecordData>(() => structuredClone(data)),
     [error, setError] = useState(''),
@@ -179,7 +179,7 @@ export function Planner({
   };
   return (
     <div className="reference-stack planner-workspace">
-      {tab !== 'schedule' && (
+      {(
         <div className="planner-actions">
           <Button variant="outline" onClick={generate} disabled={busy}>
             <WandSparkles /> Suggest Plan
@@ -205,25 +205,12 @@ export function Planner({
           >
             <Play aria-hidden="true" /> Plan &amp; Simulate
           </button>
-          <button
-            aria-pressed={tab === 'schedule'}
-            onClick={() => setTab('schedule')}
-          >
-            <CalendarDays aria-hidden="true" /> My Schedule
-          </button>
         </fieldset>
         <Button variant="outline" onClick={openSimulator}>
           <FlaskConical /> Prospectus Simulator <ArrowUpRight />
         </Button>
       </div>
-      {tab === 'schedule' ? (
-        <section className="reference-panel">
-          <Blank title="No class schedule available">
-            Class days and times aren’t available in AcadPath. Confirm your
-            sections in USC ISMIS.
-          </Blank>
-        </section>
-      ) : (
+      {(
         <>
           <div className="planner-term-strip">
             {termCount > 1 && (
