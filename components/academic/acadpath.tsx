@@ -545,12 +545,8 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
                       });
                     }
                     if (!confirmed) setEditingCurriculum(false);
-                    navigate(confirmed || ready ? 'review' : 'dashboard', true);
-                    setMessage(
-                      confirmed
-                        ? 'Curriculum confirmed. Mark your subjects next.'
-                        : 'Academic record saved.',
-                    );
+                    navigate(confirmed ? 'review' : 'dashboard', true);
+                    if (!confirmed) setMessage('Academic record saved.');
                   }}
                   cancel={() => {
                     if (navigate(data ? 'dashboard' : 'upload'))
@@ -589,10 +585,11 @@ function AcademicWorkspace({ name, local }: { name: string; local: boolean }) {
               {ready && data && stats && page === 'map' && (
                 <CurriculumMap data={data} stats={stats} select={setSelected} />
               )}
-              {ready && data && page === 'planner' && (
+              {ready && data && stats && page === 'planner' && (
                 <Planner
                   key={revision}
                   data={data}
+                  stats={stats}
                   save={save}
                   busy={busy}
                   openSimulator={() => navigate('simulator')}

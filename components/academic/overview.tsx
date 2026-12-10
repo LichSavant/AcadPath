@@ -78,6 +78,55 @@ export function Artwork({
   );
 }
 
+export function ProgramSummary({
+  data,
+  stats,
+  completed = false,
+}: {
+  data: RecordData;
+  stats: Stats;
+  completed?: boolean;
+}) {
+  return (
+    <dl className="academic-program-summary tint-green">
+      <div className="program-summary-title">
+        <Artwork name="map-program" />
+        <div>
+          <dt>Program</dt>
+          <dd>
+            {(data.curriculum.program ?? data.curriculum.name).replace(
+              /^Bachelor of Science in\s+/i,
+              'BS in ',
+            )}
+          </dd>
+        </div>
+      </div>
+      <div>
+        <dt>Total units</dt>
+        <dd>{stats.totalUnits}</dd>
+      </div>
+      <div>
+        <dt>Total subjects</dt>
+        <dd>{data.curriculum.subjects.length}</dd>
+      </div>
+      {completed && (
+        <div>
+          <dt>Completed</dt>
+          <dd>{stats.completed.length}</dd>
+        </div>
+      )}
+      <div className="program-summary-progress">
+        <dt>Progress</dt>
+        <dd>{stats.progress}%</dd>
+        <Progress
+          value={stats.progress}
+          aria-label="Earned academic progress"
+        />
+      </div>
+    </dl>
+  );
+}
+
 function groupTerms(subjects: Subject[]) {
   const terms = new Map<string, TermGroup>();
   for (const subject of subjects) {

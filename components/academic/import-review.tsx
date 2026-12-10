@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useRef, type ChangeEvent } from 'react';
+import { useState, useEffect, useMemo, useRef, type ChangeEvent } from 'react';
 import {
   Upload,
   FileText,
@@ -8,6 +8,9 @@ import {
   Trash2,
   Save,
   ArrowRight,
+  ChevronRight,
+  CalendarDays,
+  Search,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,7 +51,7 @@ import {
   statusOf,
   eligibility,
   completedCodes,
-  periodLabel,
+  summary,
   type RecordData,
   type Status,
 } from '@/lib/academic';
@@ -57,8 +60,10 @@ import {
   Notice,
   statusLabels,
   filterOptions,
+  CourseCode,
   useUnsavedChanges,
 } from './shared';
+import { ProgramSummary } from './overview';
 
 export function UploadView({
   hasRecord,
@@ -192,6 +197,23 @@ export function UploadView({
     </section>
   );
 }
+function ordinal(value: number) {
+  return (
+    value +
+    (value === 1 ? 'st' : value === 2 ? 'nd' : value === 3 ? 'rd' : 'th')
+  );
+}
+
+function semesterName(value: number) {
+  return value === 3 ? 'Summer' : ordinal(value) + ' Semester';
+}
+
+function draftTerm(row: DraftRow) {
+  return /^[1-8]$/.test(row.year) && /^[123]$/.test(row.semester)
+    ? Number(row.year) * 10 + Number(row.semester)
+    : Infinity;
+}
+
 export function ReviewView({
   data,
   pending,
@@ -231,7 +253,65 @@ export function ReviewView({
   const [electiveCredits, setElectiveCredits] = useState<
     NonNullable<RecordData['electiveCredits']>
   >(() => structuredClone(data?.electiveCredits ?? {}));
+  const [recordTab, setRecordTab] = useState<
+    'status' | 'verification' | 'summary'
+  >('status');
+  const [yearFilter, setYearFilter] = useState('all');
+  const [termFilter, setTermFilter] = useState('all');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [editingYear, setEditingYear] = useState<{
+    id: string;
+    term: number;
+  } | null>(null);
+  const recordStats = useMemo(
+    () => (data ? summary({ ...data, statuses, standingChecks }) : null),
+    [data, statuses, standingChecks],
+  );
+  const assessment = useMemo(() => {
+    if (!draft) return null;
+    const issues = new Map(
+      draft.rows.map((row) => [row.id, reviewIssues(row, draft.rows)]),
+    );
+    const totals = totalDiscrepancies(draft);
+    let blocking = '';
+    if (draft.rows.length && !totals.length) {
+      try {
+        confirmProspectus(draft);
+      } catch (e) {
+        blocking =
+          e instanceof Error ? e.message : 'Review the curriculum details.';
+      }
+    }
+    if (blocking) {
+      const rowIndex = blocking.match(/^Row (\d+)/i);
+      const cycleCode = blocking.match(
+        /^Prerequisite cycle detected at (.+)\.$/i,
+      )?.[1];
+      const row = rowIndex
+        ? draft.rows[Number(rowIndex[1]) - 1]
+        : cycleCode
+          ? draft.rows.find(
+              (item) =>
+                item.code.trim().toUpperCase().replace(/\s+/g, ' ') ===
+                cycleCode,
+            )
+          : undefined;
+      if (row) issues.get(row.id)?.push(blocking);
+    }
+    return { issues, totals, blocking };
+  }, [draft]);
+  function toggleGroup(id: string, open: boolean) {
+    setExpanded((old) => ({ ...old, [id]: open }));
+  }
+  function revealDraftTerm(term: number) {
+    setExpanded((old) => ({
+      ...old,
+      ['draft:' + term]: true,
+      ['issues:' + term]: true,
+    }));
+  }
   const [issuesOnly, setIssuesOnly] = useState(false);
+  const [activeReviewRow, setActiveReviewRow] = useState<string | null>(null);
   const [dirty, setDirty] = useState(!!pending);
   useUnsavedChanges(dirty);
   function update(id: string, key: keyof DraftRow, value: string) {
@@ -302,9 +382,30 @@ export function ReviewView({
       setError(err instanceof Error ? err.message : 'Could not save statuses.');
     }
   }
-  if (draft && pending)
+  if (draft && pending && assessment) {
+    const groups = new Map<number, { row: DraftRow; index: number }[]>();
+    const termCounts = new Map<number, number>();
+    let problemRows = 0;
+    for (const [index, row] of draft.rows.entries()) {
+      const needsCorrection = !!assessment.issues.get(row.id)?.length;
+      if (needsCorrection) problemRows++;
+      const term =
+        editingYear?.id === row.id ? editingYear.term : draftTerm(row);
+      termCounts.set(term, (termCounts.get(term) ?? 0) + 1);
+      if (issuesOnly && !needsCorrection && activeReviewRow !== row.id)
+        continue;
+      const group = groups.get(term) ?? [];
+      group.push({ row, index });
+      groups.set(term, group);
+    }
+    const canConfirm =
+      reviewed &&
+      !!draft.rows.length &&
+      !problemRows &&
+      !assessment.totals.length &&
+      !assessment.blocking;
     return (
-      <div className="stack">
+      <div className="reference-stack curriculum-review-stage">
         <div className="action-bar">
           <div>
             <h2>Review Curriculum</h2>
@@ -325,7 +426,10 @@ export function ReviewView({
           </div>
         </div>
         {error && <Notice tone="warning">{error}</Notice>}
-        {totalDiscrepancies(draft).map((issue, i) => (
+        {assessment.blocking && !assessment.totals.length && (
+          <Notice tone="warning">{assessment.blocking}</Notice>
+        )}
+        {assessment.totals.map((issue, i) => (
           <Notice key={i} tone="warning">
             {issue}
           </Notice>
@@ -360,185 +464,322 @@ export function ReviewView({
             entered units &middot; {draft.filename}
           </span>
         </div>
-        <label>
-          <input
-            type="checkbox"
-            checked={issuesOnly}
-            onChange={(e) => setIssuesOnly(e.target.checked)}
-          />{' '}
-          Show rows needing correction
-        </label>
-        <section className="panel table-panel extraction-table">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {[
-                  'Code',
-                  'Subject',
-                  'Units',
-                  'Prerequisite',
-                  'Year',
-                  'Semester',
-                  '',
-                ].map((h, i) => (
-                  <TableHead key={i}>{h}</TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {draft.rows.map((r, index) => {
-                const issues = reviewIssues(r, draft.rows);
-                if (issuesOnly && !issues.length) return null;
-                return (
-                  <TableRow key={r.id}>
-                    <TableCell data-label="Code">
-                      <Input
-                        aria-label={'Row ' + (index + 1) + ' code'}
-                        value={r.code}
-                        onChange={(e) => update(r.id, 'code', e.target.value)}
-                      />
-                    </TableCell>
-                    <TableCell data-label="Subject">
-                      <Input
-                        aria-label={'Row ' + (index + 1) + ' subject'}
-                        value={r.name}
-                        onChange={(e) => update(r.id, 'name', e.target.value)}
-                      />
-                      {issues.map((message, i) => (
-                        <small key={i} className="block">
-                          {message}
-                        </small>
-                      ))}
-                      <details className="row-evidence">
-                        <summary>
-                          Source and course details
-                          {r.page ? ', page ' + r.page : ''}
-                        </summary>
-                        <label htmlFor={'offered-' + r.id}>
-                          Planning terms (1, 2, 3 = Summer; separate with
-                          semicolons)
-                          <Input
-                            id={'offered-' + r.id}
-                            value={r.offered ?? r.semester}
-                            onChange={(e) =>
-                              update(r.id, 'offered', e.target.value)
-                            }
-                          />
-                        </label>
-                        <label htmlFor={'standing-' + r.id}>
-                          Year-standing requirement (source wording)
-                          <Input
-                            id={'standing-' + r.id}
-                            value={r.standing ?? ''}
-                            onChange={(e) =>
-                              update(r.id, 'standing', e.target.value)
-                            }
-                          />
-                        </label>
-                        {r.electiveOptions?.length ? (
-                          <details>
-                            <summary>
-                              Listed elective options (
-                              {r.electiveOptions.length})
-                            </summary>
-                            <p>{r.electiveOptions.join(', ')}</p>
-                            <p className="muted">
-                              A listed option still needs verified credit for
-                              this slot. Options are not additional required
-                              subjects.
-                            </p>
-                          </details>
-                        ) : null}
-                        <p>
-                          {r.evidence || 'Manually entered from prospectus'}
-                        </p>
-                        <label htmlFor={'coreq-' + r.id}>
-                          Corequisite
-                          <Input
-                            id={'coreq-' + r.id}
-                            value={r.corequisites}
-                            onChange={(e) =>
-                              update(r.id, 'corequisites', e.target.value)
-                            }
-                            aria-label={'Row ' + (index + 1) + ' corequisite'}
-                          />
-                        </label>
-                      </details>
-                    </TableCell>
-                    <TableCell data-label="Units">
-                      <Input
-                        type="number"
-                        min="0"
-                        max="30"
-                        step=".5"
-                        aria-label={'Row ' + (index + 1) + ' units'}
-                        value={r.units}
-                        onChange={(e) => update(r.id, 'units', e.target.value)}
-                      />
-                    </TableCell>
-                    <TableCell data-label="Prerequisite">
-                      <Input
-                        aria-label={'Row ' + (index + 1) + ' prerequisite'}
-                        value={r.prerequisites}
-                        placeholder="None"
-                        onChange={(e) =>
-                          update(r.id, 'prerequisites', e.target.value)
-                        }
-                      />
-                    </TableCell>
-                    <TableCell data-label="Year">
-                      <Input
-                        type="number"
-                        min="1"
-                        max="8"
-                        aria-label={'Row ' + (index + 1) + ' year'}
-                        value={r.year}
-                        onChange={(e) => update(r.id, 'year', e.target.value)}
-                      />
-                    </TableCell>
-                    <TableCell data-label="Semester">
-                      <Choice
-                        label={'Row ' + (index + 1) + ' semester'}
-                        value={r.semester}
-                        onChange={(v) => update(r.id, 'semester', v)}
-                        options={[
-                          { value: '', label: 'Select' },
-                          { value: '1', label: '1st' },
-                          { value: '2', label: '2nd' },
-                          { value: '3', label: 'Summer' },
-                        ]}
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={'Remove row ' + (index + 1)}
-                        onClick={() => {
-                          setDirty(true);
-                          setReviewed(false);
-                          setDraft({
-                            ...draft,
-                            rows: draft.rows.filter((row) => row.id !== r.id),
-                          });
-                        }}
-                      >
-                        <Trash2 size={16} />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </section>
-        <div className="action-bar">
+        <div className="row review-correction">
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={issuesOnly}
+              onChange={(e) => setIssuesOnly(e.target.checked)}
+            />
+            Show rows needing correction
+          </label>
+          {problemRows > 0 && (
+            <span className="muted">
+              {problemRows} {problemRows === 1 ? 'row needs' : 'rows need'}{' '}
+              correction
+            </span>
+          )}
+        </div>
+        <div className="curriculum-accordions">
+          {[...groups.entries()]
+            .sort(([a], [b]) => a - b)
+            .map(([term, rows], position) => {
+              const key = (issuesOnly ? 'issues:' : 'draft:') + term;
+              const open = expanded[key] ?? (issuesOnly || position === 0);
+              const problems = rows.filter(
+                ({ row }) => assessment.issues.get(row.id)?.length,
+              ).length;
+              const subjectCount = termCounts.get(term)!;
+              const title = Number.isFinite(term)
+                ? ordinal(Math.floor(term / 10)) +
+                  ' Year — ' +
+                  semesterName(term % 10)
+                : 'Unassigned semester';
+              return (
+                <section
+                  key={term}
+                  className="reference-panel curriculum-group"
+                >
+                  <button
+                    type="button"
+                    className="curriculum-group-toggle"
+                    aria-expanded={open}
+                    aria-controls={'review-group-' + term}
+                    onClick={() => toggleGroup(key, !open)}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                    <strong>{title}</strong>
+                    <span>
+                      {issuesOnly ? rows.length + ' of ' : ''}
+                      {subjectCount}{' '}
+                      {subjectCount === 1 ? 'subject' : 'subjects'}
+                    </span>
+                    {!!problems && (
+                      <span className="review-issue-count">
+                        {problems} to review
+                      </span>
+                    )}
+                  </button>
+                  <div
+                    id={'review-group-' + term}
+                    hidden={!open}
+                    className="extraction-table"
+                  >
+                    {open && (
+                      <Table aria-label={title}>
+                        <TableHeader>
+                          <TableRow>
+                            {[
+                              'Code',
+                              'Subject',
+                              'Units',
+                              'Prerequisite',
+                              'Year',
+                              'Semester',
+                              '',
+                            ].map((h, i) => (
+                              <TableHead key={i}>{h}</TableHead>
+                            ))}
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {rows.map(({ row: r, index }) => {
+                            const issues = assessment.issues.get(r.id) ?? [];
+                            return (
+                              <TableRow
+                                key={r.id}
+                                onFocusCapture={() => setActiveReviewRow(r.id)}
+                                onBlurCapture={(event) => {
+                                  if (
+                                    !event.currentTarget.contains(
+                                      event.relatedTarget,
+                                    )
+                                  ) {
+                                    setActiveReviewRow((previous) =>
+                                      previous === r.id ? null : previous,
+                                    );
+                                  }
+                                }}
+                              >
+                                <TableCell data-label="Code">
+                                  <Input
+                                    aria-label={'Row ' + (index + 1) + ' code'}
+                                    value={r.code}
+                                    onChange={(e) =>
+                                      update(r.id, 'code', e.target.value)
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell data-label="Subject">
+                                  <Input
+                                    aria-label={
+                                      'Row ' + (index + 1) + ' subject'
+                                    }
+                                    value={r.name}
+                                    onChange={(e) =>
+                                      update(r.id, 'name', e.target.value)
+                                    }
+                                  />
+                                  {issues.map((message, i) => (
+                                    <small key={i} className="block">
+                                      {message}
+                                    </small>
+                                  ))}
+                                  <details className="row-evidence">
+                                    <summary>
+                                      Source and course details
+                                      {r.page ? ', page ' + r.page : ''}
+                                    </summary>
+                                    <label htmlFor={'offered-' + r.id}>
+                                      Planning terms (1, 2, 3 = Summer; separate
+                                      with semicolons)
+                                      <Input
+                                        id={'offered-' + r.id}
+                                        value={r.offered ?? r.semester}
+                                        onChange={(e) =>
+                                          update(
+                                            r.id,
+                                            'offered',
+                                            e.target.value,
+                                          )
+                                        }
+                                      />
+                                    </label>
+                                    <label htmlFor={'standing-' + r.id}>
+                                      Year-standing requirement (source wording)
+                                      <Input
+                                        id={'standing-' + r.id}
+                                        value={r.standing ?? ''}
+                                        onChange={(e) =>
+                                          update(
+                                            r.id,
+                                            'standing',
+                                            e.target.value,
+                                          )
+                                        }
+                                      />
+                                    </label>
+                                    {r.electiveOptions?.length ? (
+                                      <details>
+                                        <summary>
+                                          Listed elective options (
+                                          {r.electiveOptions.length})
+                                        </summary>
+                                        <p>{r.electiveOptions.join(', ')}</p>
+                                        <p className="muted">
+                                          A listed option still needs verified
+                                          credit for this slot. Options are not
+                                          additional required subjects.
+                                        </p>
+                                      </details>
+                                    ) : null}
+                                    <p>
+                                      {r.evidence ||
+                                        'Manually entered from prospectus'}
+                                    </p>
+                                    <label htmlFor={'coreq-' + r.id}>
+                                      Corequisite
+                                      <Input
+                                        id={'coreq-' + r.id}
+                                        value={r.corequisites}
+                                        onChange={(e) =>
+                                          update(
+                                            r.id,
+                                            'corequisites',
+                                            e.target.value,
+                                          )
+                                        }
+                                        aria-label={
+                                          'Row ' + (index + 1) + ' corequisite'
+                                        }
+                                      />
+                                    </label>
+                                  </details>
+                                </TableCell>
+                                <TableCell data-label="Units">
+                                  <Input
+                                    type="number"
+                                    min="0"
+                                    max="30"
+                                    step=".5"
+                                    aria-label={'Row ' + (index + 1) + ' units'}
+                                    value={r.units}
+                                    onChange={(e) =>
+                                      update(r.id, 'units', e.target.value)
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell data-label="Prerequisite">
+                                  <Input
+                                    aria-label={
+                                      'Row ' + (index + 1) + ' prerequisite'
+                                    }
+                                    value={r.prerequisites}
+                                    placeholder="None"
+                                    onChange={(e) =>
+                                      update(
+                                        r.id,
+                                        'prerequisites',
+                                        e.target.value,
+                                      )
+                                    }
+                                  />
+                                </TableCell>
+                                <TableCell data-label="Year">
+                                  <Input
+                                    type="number"
+                                    min="1"
+                                    max="8"
+                                    aria-label={'Row ' + (index + 1) + ' year'}
+                                    value={r.year}
+                                    onFocus={() =>
+                                      setEditingYear({
+                                        id: r.id,
+                                        term: draftTerm(r),
+                                      })
+                                    }
+                                    onChange={(e) =>
+                                      update(r.id, 'year', e.target.value)
+                                    }
+                                    onBlur={(e) => {
+                                      setEditingYear(null);
+                                      if (
+                                        editingYear?.id === r.id &&
+                                        editingYear.term !==
+                                          draftTerm({
+                                            ...r,
+                                            year: e.currentTarget.value,
+                                          })
+                                      ) {
+                                        revealDraftTerm(
+                                          draftTerm({
+                                            ...r,
+                                            year: e.currentTarget.value,
+                                          }),
+                                        );
+                                      }
+                                    }}
+                                  />
+                                </TableCell>
+                                <TableCell data-label="Semester">
+                                  <Choice
+                                    label={'Row ' + (index + 1) + ' semester'}
+                                    value={r.semester}
+                                    onChange={(v) => {
+                                      update(r.id, 'semester', v);
+                                      revealDraftTerm(
+                                        draftTerm({ ...r, semester: v }),
+                                      );
+                                    }}
+                                    options={[
+                                      { value: '', label: 'Select' },
+                                      { value: '1', label: '1st' },
+                                      { value: '2', label: '2nd' },
+                                      { value: '3', label: 'Summer' },
+                                    ]}
+                                  />
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    aria-label={'Remove row ' + (index + 1)}
+                                    onClick={() => {
+                                      setDirty(true);
+                                      setReviewed(false);
+                                      setDraft({
+                                        ...draft,
+                                        rows: draft.rows.filter(
+                                          (row) => row.id !== r.id,
+                                        ),
+                                      });
+                                    }}
+                                  >
+                                    <Trash2 size={16} />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          {issuesOnly && !groups.size && (
+            <p className="muted">No individual rows need correction.</p>
+          )}
+        </div>
+        <div className="action-bar review-bottom-actions">
           <Button
             variant="outline"
             disabled={draft.rows.length >= 300}
             onClick={() => {
               setDirty(true);
               setReviewed(false);
+              revealDraftTerm(Infinity);
               setDraft({
                 ...draft,
                 rows: [
@@ -581,7 +822,7 @@ export function ReviewView({
             I checked all subjects and requirements against my prospectus.
           </label>
           <Button
-            disabled={busy || !reviewed || !draft.rows.length}
+            disabled={busy || !canConfirm}
             onClick={() => (data ? setReplaceOpen(true) : void confirm())}
           >
             {busy ? 'Saving...' : 'Confirm Curriculum'}
@@ -607,9 +848,41 @@ export function ReviewView({
         </AlertDialog>
       </div>
     );
-  if (!data) return null;
-  const shown = data.curriculum.subjects.filter((s) =>
-    matchesSubject(s, statuses, search, filter, standingChecks),
+  }
+  if (!data || !recordStats) return null;
+  const yearOptions = [
+    ...new Set(data.curriculum.subjects.map((subject) => subject.year)),
+  ].sort((a, b) => a - b);
+  const termOptions = [
+    ...new Set(data.curriculum.subjects.map((subject) => subject.semester)),
+  ].sort((a, b) => a - b);
+  const shown = data.curriculum.subjects.filter(
+    (s) =>
+      (yearFilter === 'all' || String(s.year) === yearFilter) &&
+      (termFilter === 'all' || String(s.semester) === termFilter) &&
+      matchesSubject(
+        s,
+        statuses,
+        search,
+        STATUSES.includes(filter as Status) ? 'all' : filter,
+        standingChecks,
+      ) &&
+      (!STATUSES.includes(filter as Status) ||
+        statusOf(statuses, s.code) === filter),
+  );
+  const visibleYears = yearOptions.filter((year) =>
+    shown.some((s) => s.year === year),
+  );
+  const isFiltered =
+    !!search.trim() ||
+    yearFilter !== 'all' ||
+    termFilter !== 'all' ||
+    filter !== 'all';
+  const sumUnits = (subjects: typeof shown) =>
+    subjects.reduce((units, subject) => units + subject.units, 0);
+  const standingSubjects = data.curriculum.subjects.filter((s) => s.standing);
+  const electiveSubjects = data.curriculum.subjects.filter(
+    (s) => s.electiveOptions?.length,
   );
   const concurrent = new Set(
     Object.keys(statuses).filter((c) => statuses[c] === 'current'),
@@ -621,7 +894,7 @@ export function ReviewView({
         .state === 'blocked',
   );
   return (
-    <div className="stack">
+    <div className="reference-stack subject-status-stage">
       {backToCurriculum && (
         <Button
           variant="outline"
@@ -635,7 +908,9 @@ export function ReviewView({
         <div>
           <h2>Mark Subject Status</h2>
           <p className="muted">
-            Update each subject, then save your academic record.
+            {data.setupComplete === false
+              ? 'Curriculum confirmed. Record your subject statuses, then save your academic record.'
+              : 'Update subject statuses and verification for your saved record.'}
           </p>
         </div>
         <Button onClick={() => void mark()} disabled={busy}>
@@ -654,99 +929,273 @@ export function ReviewView({
           {conflicts.map((s) => s.code).join(', ')}.
         </Notice>
       )}
-      <div className="record-toolbar">
-        <Input
-          aria-label="Search review subjects"
-          placeholder="Search code or subject"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        <Choice
-          label="Filter academic record"
-          value={filter}
-          onChange={setFilter}
-          options={
-            data.setupComplete === false
-              ? filterOptions.filter(
-                  (o) =>
-                    !['eligible', 'conditional', 'blocked'].includes(o.value),
-                )
-              : filterOptions
-          }
-        />
-        <span className="muted">{shown.length} subjects</span>
-      </div>
-      <section className="panel table-panel status-table">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {[
-                'Code',
-                'Subject',
-                'Units',
-                'Prerequisite',
-                'Year / Semester',
-                'Status',
-              ].map((h) => (
-                <TableHead key={h}>{h}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {shown.map((s) => (
-              <TableRow key={s.code}>
-                <TableCell>
-                  <strong>{s.code}</strong>
-                </TableCell>
-                <TableCell>{s.name}</TableCell>
-                <TableCell>{s.units}</TableCell>
-                <TableCell>
-                  {s.prerequisites.join(', ') || 'None'}
-                  {s.standing && (
-                    <small className="block">
-                      {s.standing.text} -{' '}
-                      {standingChecks[s.code]?.state ?? 'unverified'}
-                    </small>
-                  )}
-                  {s.electiveOptions?.length ? (
-                    <small className="block">
-                      Elective slot -{' '}
-                      {electiveCredits[s.code]?.code ?? 'No verified selection'}
-                    </small>
-                  ) : null}
-                  {s.corequisites.length > 0 && (
-                    <small className="muted">
-                      Co: {s.corequisites.join(', ')}
-                    </small>
-                  )}
-                </TableCell>
-                <TableCell>
-                  {s.year} / {periodLabel(s.semester)}
-                </TableCell>
-                <TableCell>
-                  <Choice
-                    label={s.code + ' status'}
-                    value={statusOf(statuses, s.code)}
-                    onChange={(v) => {
-                      setDirty(true);
-                      setStatuses((old) => ({ ...old, [s.code]: v as Status }));
-                    }}
-                    options={STATUSES.map((value) => ({
-                      value,
-                      label: statusLabels[value],
-                    }))}
-                  />
-                </TableCell>
-              </TableRow>
+      <fieldset
+        className="view-switch curriculum-stage-tabs"
+        aria-label="Curriculum record sections"
+      >
+        <button
+          aria-pressed={recordTab === 'status'}
+          onClick={() => setRecordTab('status')}
+        >
+          Mark Subject Status
+        </button>
+        <button
+          aria-pressed={recordTab === 'verification'}
+          onClick={() => setRecordTab('verification')}
+        >
+          Verification
+        </button>
+        <button
+          aria-pressed={recordTab === 'summary'}
+          onClick={() => setRecordTab('summary')}
+        >
+          Summary
+        </button>
+      </fieldset>
+      <ProgramSummary data={data} stats={recordStats} completed />
+      {recordTab === 'status' && (
+        <>
+          <div className="record-toolbar status-filters">
+            <div className="reference-search">
+              <Search aria-hidden="true" />
+              <Input
+                aria-label="Search review subjects"
+                placeholder="Search subject code or title…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <Choice
+              label="Academic year"
+              value={yearFilter}
+              onChange={setYearFilter}
+              options={[
+                { value: 'all', label: 'All years' },
+                ...yearOptions.map((year) => ({
+                  value: String(year),
+                  label: ordinal(year) + ' Year',
+                })),
+              ]}
+            />
+            <Choice
+              label="Academic term"
+              value={termFilter}
+              onChange={setTermFilter}
+              options={[
+                { value: 'all', label: 'All terms' },
+                ...termOptions.map((term) => ({
+                  value: String(term),
+                  label: semesterName(term),
+                })),
+              ]}
+            />
+            <Choice
+              label="Filter academic record"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                ...filterOptions.filter(
+                  (option) =>
+                    ![
+                      'remaining',
+                      'eligible',
+                      'conditional',
+                      'blocked',
+                    ].includes(option.value),
+                ),
+                ...['remaining', 'failed', 'dropped'].map((status) => ({
+                  value: status,
+                  label: statusLabels[status],
+                })),
+                ...(data.setupComplete === false
+                  ? []
+                  : filterOptions.filter((item) =>
+                      ['eligible', 'conditional', 'blocked'].includes(
+                        item.value,
+                      ),
+                    )),
+              ]}
+            />
+          </div>
+          <div className="curriculum-accordions">
+            {visibleYears.map((year, index) => {
+              const yearSubjects = shown.filter((s) => s.year === year);
+              const key = (isFiltered ? 'filtered-year:' : 'year:') + year;
+              const open = expanded[key] ?? (isFiltered || index === 0);
+              return (
+                <section
+                  className="reference-panel curriculum-group status-year"
+                  key={year}
+                >
+                  <button
+                    type="button"
+                    className="curriculum-group-toggle"
+                    aria-expanded={open}
+                    aria-controls={'status-year-' + year}
+                    onClick={() => toggleGroup(key, !open)}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                    <strong>{ordinal(year)} Year</strong>
+                    <span>
+                      {yearSubjects.length} subjects · {sumUnits(yearSubjects)}{' '}
+                      units
+                    </span>
+                  </button>
+                  <div
+                    className="status-year-terms"
+                    id={'status-year-' + year}
+                    hidden={!open}
+                  >
+                    {open &&
+                      termOptions.map((semester) => {
+                        const termSubjects = yearSubjects.filter(
+                          (s) => s.semester === semester,
+                        );
+                        if (!termSubjects.length) return null;
+                        const moreKey = 'semester:' + year + ':' + semester;
+                        const canExpand =
+                          !isFiltered && termSubjects.length > 4;
+                        const showAll = !canExpand || !!expanded[moreKey];
+                        return (
+                          <section className="status-semester" key={semester}>
+                            <header className="row">
+                              <h3>
+                                <CalendarDays aria-hidden="true" />{' '}
+                                {semesterName(semester)}
+                              </h3>
+                              <span className="muted">
+                                {termSubjects.length} subjects ·{' '}
+                                {sumUnits(termSubjects)} units
+                              </span>
+                            </header>
+                            <Table
+                              aria-label={
+                                ordinal(year) +
+                                ' Year ' +
+                                semesterName(semester)
+                              }
+                              className="reference-table subject-status-table"
+                            >
+                              <TableHeader>
+                                <TableRow>
+                                  {[
+                                    'Code',
+                                    'Subject',
+                                    'Units',
+                                    'Prerequisite',
+                                    'Status',
+                                  ].map((h) => (
+                                    <TableHead key={h}>{h}</TableHead>
+                                  ))}
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {(showAll
+                                  ? termSubjects
+                                  : termSubjects.slice(0, 4)
+                                ).map((s) => (
+                                  <TableRow key={s.code}>
+                                    <TableCell>
+                                      <CourseCode code={s.code} />
+                                    </TableCell>
+                                    <TableCell>{s.name}</TableCell>
+                                    <TableCell>{s.units}</TableCell>
+                                    <TableCell>
+                                      {s.prerequisites.join(', ') || 'None'}
+                                      {s.standing && (
+                                        <small className="block">
+                                          {s.standing.text} -{' '}
+                                          {standingChecks[s.code]?.state ??
+                                            'unverified'}
+                                        </small>
+                                      )}
+                                      {s.electiveOptions?.length ? (
+                                        <small className="block">
+                                          Elective slot -{' '}
+                                          {electiveCredits[s.code]?.code ??
+                                            'No verified selection'}
+                                        </small>
+                                      ) : null}
+                                      {s.corequisites.length > 0 && (
+                                        <small className="muted">
+                                          Co: {s.corequisites.join(', ')}
+                                        </small>
+                                      )}
+                                    </TableCell>
+                                    <TableCell
+                                      data-subject-status={statusOf(
+                                        statuses,
+                                        s.code,
+                                      )}
+                                    >
+                                      <Choice
+                                        label={s.code + ' status'}
+                                        value={statusOf(statuses, s.code)}
+                                        onChange={(v) => {
+                                          setDirty(true);
+                                          setStatuses((old) => ({
+                                            ...old,
+                                            [s.code]: v as Status,
+                                          }));
+                                        }}
+                                        options={STATUSES.map((value) => ({
+                                          value,
+                                          label: statusLabels[value],
+                                        }))}
+                                      />
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                            {canExpand && (
+                              <button
+                                className="text-button status-more"
+                                type="button"
+                                aria-expanded={showAll}
+                                onClick={() => toggleGroup(moreKey, !showAll)}
+                              >
+                                {showAll
+                                  ? 'Show fewer subjects'
+                                  : 'View ' +
+                                    (termSubjects.length - 4) +
+                                    ' more subjects'}
+                              </button>
+                            )}
+                          </section>
+                        );
+                      })}
+                  </div>
+                </section>
+              );
+            })}
+            {!shown.length && (
+              <p className="reference-panel">No matching subjects.</p>
+            )}
+          </div>
+        </>
+      )}
+      {recordTab === 'summary' && (
+        <section className="reference-panel status-summary">
+          <h2>Status Summary</h2>
+          <dl>
+            {STATUSES.map((status) => (
+              <div key={status}>
+                <dt>{statusLabels[status]}</dt>
+                <dd>
+                  {
+                    data.curriculum.subjects.filter(
+                      (s) => statusOf(statuses, s.code) === status,
+                    ).length
+                  }
+                </dd>
+              </div>
             ))}
-          </TableBody>
-        </Table>
-        {!shown.length && <p className="table-empty">No matching subjects.</p>}
-      </section>
-      {data.curriculum.subjects.some(
-        (s) => s.standing || s.electiveOptions?.length,
-      ) && (
-        <section className="section-block stack">
+          </dl>
+        </section>
+      )}
+      {recordTab === 'verification' && (
+        <section className="reference-panel verification-stage">
           <h2>Standing and elective verification</h2>
           <p className="muted">
             These are your recorded confirmations, not an automated USC
@@ -754,51 +1203,135 @@ export function ReviewView({
             Unverified standing permits a clearly conditional plan; unmet
             standing blocks enrollment eligibility.
           </p>
-          {data.curriculum.subjects
-            .filter((s) => s.standing)
-            .map((s) => (
-              <article className="soft-panel stack" key={s.code}>
-                <h3>
-                  {s.code} - {s.standing!.text}
-                </h3>
-                <Choice
-                  label={s.code + ' standing confirmation'}
-                  value={standingChecks[s.code]?.state ?? 'unverified'}
-                  options={[
-                    {
-                      value: 'unverified',
-                      label: 'Unverified - conditional eligibility',
-                    },
-                    { value: 'confirmed', label: 'Confirmed requirement met' },
-                    { value: 'unmet', label: 'Confirmed requirement unmet' },
-                  ]}
-                  onChange={(value) => {
-                    setDirty(true);
-                    setStandingChecks((old) => {
-                      const next = { ...old };
-                      if (value === 'unverified') delete next[s.code];
-                      else
-                        next[s.code] = {
-                          state: value as 'confirmed' | 'unmet',
-                          evidence: old[s.code]?.evidence ?? '',
-                        };
-                      return next;
-                    });
-                  }}
-                />
-                {standingChecks[s.code] && (
+          <h3>Standing requirements</h3>
+          {!standingSubjects.length && (
+            <p className="muted">No standing requirements were recorded.</p>
+          )}
+          {standingSubjects.map((s) => (
+            <article className="verification-row" key={s.code}>
+              <h3>
+                {s.code} - {s.standing!.text}
+              </h3>
+              <Choice
+                label={s.code + ' standing confirmation'}
+                value={standingChecks[s.code]?.state ?? 'unverified'}
+                options={[
+                  {
+                    value: 'unverified',
+                    label: 'Unverified - conditional eligibility',
+                  },
+                  { value: 'confirmed', label: 'Confirmed requirement met' },
+                  { value: 'unmet', label: 'Confirmed requirement unmet' },
+                ]}
+                onChange={(value) => {
+                  setDirty(true);
+                  setStandingChecks((old) => {
+                    const next = { ...old };
+                    if (value === 'unverified') delete next[s.code];
+                    else
+                      next[s.code] = {
+                        state: value as 'confirmed' | 'unmet',
+                        evidence: old[s.code]?.evidence ?? '',
+                      };
+                    return next;
+                  });
+                }}
+              />
+              {standingChecks[s.code] && (
+                <label htmlFor={'standing-note-' + encodeURIComponent(s.code)}>
+                  Verification source / note (required)
+                  <Input
+                    id={'standing-note-' + encodeURIComponent(s.code)}
+                    aria-label={s.code + ' standing verification note'}
+                    maxLength={500}
+                    value={standingChecks[s.code].evidence}
+                    onChange={(e) => {
+                      setDirty(true);
+                      setStandingChecks((old) => ({
+                        ...old,
+                        [s.code]: {
+                          ...old[s.code],
+                          evidence: e.target.value,
+                        },
+                      }));
+                    }}
+                  />
+                </label>
+              )}
+            </article>
+          ))}
+          <h3>Elective credit</h3>
+          {!electiveSubjects.length && (
+            <p className="muted">
+              No listed elective equivalents were recorded.
+            </p>
+          )}
+          {electiveSubjects.map((s) => (
+            <article className="verification-row" key={s.code}>
+              <h3>
+                {s.code} - {s.name}
+              </h3>
+              <p className="muted">
+                Credit applies to this original {s.units}-unit slot once.
+                Unlisted substitutions require adviser verification and are not
+                accepted automatically.
+              </p>
+              <Choice
+                label={s.code + ' elective option'}
+                value={electiveCredits[s.code]?.code ?? ''}
+                options={[
+                  { value: '', label: 'Choose a listed equivalent' },
+                  ...s.electiveOptions!.map((code) => ({
+                    value: code,
+                    label: code,
+                  })),
+                ]}
+                onChange={(value) => {
+                  setDirty(true);
+                  setElectiveCredits((old) => {
+                    const next = { ...old };
+                    if (!value) delete next[s.code];
+                    else
+                      next[s.code] = {
+                        code: value,
+                        verified: false,
+                        evidence: '',
+                      };
+                    return next;
+                  });
+                }}
+              />
+              {electiveCredits[s.code] && (
+                <>
                   <label
-                    htmlFor={'standing-note-' + encodeURIComponent(s.code)}
+                    className="checkbox-label"
+                    htmlFor={'elective-confirm-' + encodeURIComponent(s.code)}
                   >
-                    Verification source / note (required)
+                    <Checkbox
+                      id={'elective-confirm-' + encodeURIComponent(s.code)}
+                      checked={electiveCredits[s.code].verified}
+                      onCheckedChange={(value) => {
+                        setDirty(true);
+                        setElectiveCredits((old) => ({
+                          ...old,
+                          [s.code]: { ...old[s.code], verified: !!value },
+                        }));
+                      }}
+                    />
+                    I verified that this course earns credit for this slot.
+                  </label>
+                  <label
+                    htmlFor={'elective-note-' + encodeURIComponent(s.code)}
+                  >
+                    Credit verification source / note
                     <Input
-                      id={'standing-note-' + encodeURIComponent(s.code)}
-                      aria-label={s.code + ' standing verification note'}
+                      id={'elective-note-' + encodeURIComponent(s.code)}
+                      aria-label={s.code + ' elective verification note'}
                       maxLength={500}
-                      value={standingChecks[s.code].evidence}
+                      value={electiveCredits[s.code].evidence}
                       onChange={(e) => {
                         setDirty(true);
-                        setStandingChecks((old) => ({
+                        setElectiveCredits((old) => ({
                           ...old,
                           [s.code]: {
                             ...old[s.code],
@@ -808,90 +1341,10 @@ export function ReviewView({
                       }}
                     />
                   </label>
-                )}
-              </article>
-            ))}
-          {data.curriculum.subjects
-            .filter((s) => s.electiveOptions?.length)
-            .map((s) => (
-              <article className="soft-panel stack" key={s.code}>
-                <h3>
-                  {s.code} - {s.name}
-                </h3>
-                <p className="muted">
-                  Credit applies to this original {s.units}-unit slot once.
-                  Unlisted substitutions require adviser verification and are
-                  not accepted automatically.
-                </p>
-                <Choice
-                  label={s.code + ' elective option'}
-                  value={electiveCredits[s.code]?.code ?? ''}
-                  options={[
-                    { value: '', label: 'Choose a listed equivalent' },
-                    ...s.electiveOptions!.map((code) => ({
-                      value: code,
-                      label: code,
-                    })),
-                  ]}
-                  onChange={(value) => {
-                    setDirty(true);
-                    setElectiveCredits((old) => {
-                      const next = { ...old };
-                      if (!value) delete next[s.code];
-                      else
-                        next[s.code] = {
-                          code: value,
-                          verified: false,
-                          evidence: '',
-                        };
-                      return next;
-                    });
-                  }}
-                />
-                {electiveCredits[s.code] && (
-                  <>
-                    <label
-                      className="checkbox-label"
-                      htmlFor={'elective-confirm-' + encodeURIComponent(s.code)}
-                    >
-                      <Checkbox
-                        id={'elective-confirm-' + encodeURIComponent(s.code)}
-                        checked={electiveCredits[s.code].verified}
-                        onCheckedChange={(value) => {
-                          setDirty(true);
-                          setElectiveCredits((old) => ({
-                            ...old,
-                            [s.code]: { ...old[s.code], verified: !!value },
-                          }));
-                        }}
-                      />
-                      I verified that this course earns credit for this slot.
-                    </label>
-                    <label
-                      htmlFor={'elective-note-' + encodeURIComponent(s.code)}
-                    >
-                      Credit verification source / note
-                      <Input
-                        id={'elective-note-' + encodeURIComponent(s.code)}
-                        aria-label={s.code + ' elective verification note'}
-                        maxLength={500}
-                        value={electiveCredits[s.code].evidence}
-                        onChange={(e) => {
-                          setDirty(true);
-                          setElectiveCredits((old) => ({
-                            ...old,
-                            [s.code]: {
-                              ...old[s.code],
-                              evidence: e.target.value,
-                            },
-                          }));
-                        }}
-                      />
-                    </label>
-                  </>
-                )}
-              </article>
-            ))}
+                </>
+              )}
+            </article>
+          ))}
         </section>
       )}
     </div>
